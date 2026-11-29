@@ -1,0 +1,75 @@
+===============================================================================
+CYNEXIS — CONTROL GLOVE AUDIT & STATUS UPDATE
+===============================================================================
+File: control.txt
+Date: 2026-10-12
+Project: CYNEXIS — AI-Powered Gesture-Controlled Robotic Platform
+Subsystem: Control Glove (ESP32 Node #1 / Wireless Transmitter)
+Status: Verification Complete — Breadboard Tested (Phase 1)
+===============================================================================
+
+1. SUBSYSTEM OVERVIEW & CONFIRMED HARDWARE SPECS
+-------------------------------------------------------------------------------
+(Source: CYNEXIS_MASTER_SPECIFICATION.md Section 4.1, cynexis_mac.h, control_glove.ino)
+- Controller: ESP32 Dev Module (38-pin WROOM-32, CG01)
+- Controller MAC Address: 04:B2:47:82:59:18 (cynexis_mac.h lines 36-38)
+- Flex Sensors: 5x Flex Sensor 2.2", 10k-110k ohm (CG02)
+  * Circuit: 10k ohm pull-down resistors forming voltage dividers (Phase1_ControlGlove_Wiring.md)
+- IMU: MPU6050 IMU, I2C, 3.3V (CG03, address 0x68)
+- Power System:
+  * 18650 Li-ion Cell, 2500-3500 mAh (CG04)
+  * TP4056 Type-C Module, 1A with protection (CG05)
+  * Power Switch SPST, >=5A rated (CG06)
+- Glove: Cotton Glove, Size L (CG07)
+- Wireless Protocol: ESP-NOW (CYNEXIS_MASTER_SPECIFICATION.md Section 7)
+  * Channel: 1 (cynexis_protocol.h line 28)
+  * Target Peer: Robot ESP32 (MAC 04:B2:47:82:38:FC)
+  * Packet Send Interval: 20 ms / 50 Hz (cynexis_protocol.h line 48)
+
+2. CONFIRMED ESP32 PIN ASSIGNMENTS (control_glove.ino lines 44-53 & Wiring Guide)
+-------------------------------------------------------------------------------
+- Flex Sensor Inputs (All on ADC1):
+  * Thumb : GPIO 34 (ADC1_CH6 - Input only)
+  * Index : GPIO 35 (ADC1_CH7 - Input only)
+  * Middle: GPIO 32 (ADC1_CH4)
+  * Ring  : GPIO 33 (ADC1_CH5)
+  * Pinky : GPIO 39 / SVP (ADC1_CH3 - Input only)
+- MPU6050 IMU:
+  * SDA   : GPIO 21 (I2C Data)
+  * SCL   : GPIO 22 (I2C Clock)
+- Battery Sense: GPIO 36 / SVN (ADC1_CH0 via 100k ohm divider)
+- Status LED   : GPIO 2 (Onboard LED)
+
+3. CONFIRMED AUDIT FINDINGS
+-------------------------------------------------------------------------------
+1. RESOLVED ADC2 / WI-FI CONFLICT (ISSUE-001):
+   - Pinky flex sensor was originally on GPIO 25 (ADC2).
+   - ESP32 ADC2 is disabled by the Wi-Fi/ESP-NOW radio driver when wireless transmission is active.
+   - Resolved by moving Pinky to GPIO 39 (SVP / ADC1), which operates independently of Wi-Fi.
+   - Documented in KNOWN_ISSUES.md (ISSUE-001) and CHANGELOG.md (2026-08-14).
+
+2. VERIFIED FIRMWARE LOGIC (control_glove.ino v1.2):
+   - Flex reading & normalization: 4-sample average filter, mapped to 0-100% (lines 359-397).
+   - IMU reading: MPU6050 initialization at 0x68, calculates roll and pitch in degrees (lines 186-353).
+   - Gestures: Detects GESTURE_FIST, GESTURE_OPEN_HAND, GESTURE_POINT_UP, GESTURE_POINT_DOWN,
+     and GESTURE_THUMBS_UP (lines 432-494).
+   - Motor Command: Evaluates tilt with 15.0 deg deadband (lines 500-525).
+   - Arm Command: Sets base (roll), shoulder (pitch), elbow (gesture), gripper (gesture) (lines 531-587).
+   - Packet assembly: Fills GloveToRobotPacket (28 bytes packed), sets XOR checksum via
+     gtr_set_checksum(), and transmits via esp_now_send(MAC_ROBOT) (lines 700-783).
+
+3. CONFIRMED PROTOCOL MATCH:
+   - Size: 28 bytes (enforced by static_assert in cynexis_protocol.h line 297).
+   - Magic: 0xC1 (PACKET_MAGIC_GLOVE_TO_ROBOT).
+   - Protocol Version: 0x01.
+   - Peer MAC: matches MAC_ROBOT in cynexis_mac.h (04:B2:47:82:38:FC).
+
+4. CONFIRMED STATUS & PENDING TASKS
+-------------------------------------------------------------------------------
+- Construction status: Phase 1 breadboard verified (Notebook Section 7, T1.01-T1.04, T4.01-T4.04).
+  Physical cotton glove mounting is pending.
+- Documented pending items:
+  * Calibrate flex sensor thresholds after permanent glove assembly (Notebook Section 5 line 246).
+  * Tune gesture detection thresholds (Notebook Section 5 line 248).
+  * Tune IMU tilt angles for motor control (Notebook Section 5 line 249).
+===============================================================================

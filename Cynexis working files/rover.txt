@@ -1,0 +1,89 @@
+===============================================================================
+CYNEXIS — ROVER PLATFORM AUDIT & STATUS UPDATE
+===============================================================================
+File: rover.txt
+Date: 2026-10-12
+Project: CYNEXIS — AI-Powered Gesture-Controlled Robotic Platform
+Subsystem: Mobile Rover Base (ESP32 Node #3 / Robot Platform)
+Status: Verification & Audit Complete
+===============================================================================
+
+1. SUBSYSTEM OVERVIEW & CONFIRMED HARDWARE IDENTITY
+-------------------------------------------------------------------------------
+(Source: CYNEXIS_MASTER_SPECIFICATION.md Section 4.3, cynexis_mac.h, robot_esp32.ino)
+- Controller: ESP32 Dev Module (38-pin WROOM-32, RB01)
+- Controller MAC Address: 04:B2:47:82:38:FC (cynexis_mac.h lines 28-30)
+- Chassis: Aluminium 4WD Chassis full kit (RB07)
+- Drive Motors: 4x DC Gear Motor 12V, 150-300 RPM, metal gear (RB04)
+  * Note: Motor current rating (running/stall) is NOT recorded in project files.
+- Motor Driver: BTS7960 Motor Driver, 43A peak, 12V (RB02)
+- Ultrasonic Sensor: HC-SR04, 2-400cm, 5V (RB06)
+- Battery Sensors:
+  * INA219 Current/Voltage Sensor via I2C (RB21)
+  * Battery Voltage Sense Divider to GPIO 36 / ADC1_CH0 (robot_esp32.ino line 87)
+- Safety: E-stop Button, NC momentary, red (RB14, GPIO 4)
+- Audio Feedback: MAX98357A I2S 3W Amplifier + Speaker 3W 4-ohm/8-ohm (robot_esp32.ino lines 17-26)
+- Power System:
+  * 3S Li-ion Battery Pack (3x 18650 cells, 11.1V nominal, 2500-3500 mAh, RB09)
+  * BMS 3S, 10A, overcharge protection (RB10)
+  * 10A Fuse + Holder, inline blade type (RB13)
+  * Main Power Switch, SPST rated >=5A (RB15)
+  * Connectors: XT60 Male + Female pair (RB12)
+  * Regulators: 2x LM2596 Adjustable Buck Converters, 3A (RB11)
+    - LM2596 #1: 6.5V to PCA9685 V+ for servos
+    - LM2596 #2: 5V to ESP32 VIN, HC-SR04, PCA9685 VCC
+
+2. CONFIRMED ESP32 PIN ASSIGNMENTS (robot_esp32.ino lines 69-94)
+-------------------------------------------------------------------------------
+- BTS7960 Left Motor:
+  * PIN_MOTOR_L_RPWM : GPIO 26 (LEDC PWM Channel 0)
+  * PIN_MOTOR_L_LPWM : GPIO 27 (LEDC PWM Channel 1)
+  * PIN_MOTOR_L_EN   : GPIO 14 (Digital Output)
+- BTS7960 Right Motor:
+  * PIN_MOTOR_R_RPWM : GPIO 12 (LEDC PWM Channel 2 - MTDI strapping pin)
+  * PIN_MOTOR_R_LPWM : GPIO 13 (LEDC PWM Channel 3)
+  * PIN_MOTOR_R_EN   : GPIO 15 (Digital Output - MTDO strapping pin)
+- I2C Bus (PCA9685 & INA219):
+  * PIN_I2C_SDA      : GPIO 21
+  * PIN_I2C_SCL      : GPIO 22
+- Ultrasonic Sensor:
+  * PIN_HCSR04_TRIG  : GPIO 5 (Digital Output)
+  * PIN_HCSR04_ECHO  : GPIO 18 (Digital Input via 1k/2k divider; Notebook Section 4.2)
+- Safety & System:
+  * PIN_ESTOP        : GPIO 4 (INPUT_PULLUP, NC to GND)
+  * PIN_BATTERY_SENSE: GPIO 36 (ADC1_CH0 - independent of Wi-Fi)
+  * PIN_STATUS_LED   : GPIO 2 (Onboard LED)
+- Audio Subsystem:
+  * PIN_I2S_BCLK     : GPIO 19
+  * PIN_I2S_LRC      : GPIO 25
+  * PIN_I2S_DIN      : GPIO 33
+
+3. CONFIRMED AUDIT FINDINGS
+-------------------------------------------------------------------------------
+1. THIRD-PARTY REFERENCE CODE REJECTION:
+   - Tracked_RC_Rover_Code.txt in 'youtube files' uses pins 6-12, 4, 5, 22, 24, 26, 28, 44, 46.
+   - Verified that pins 6-11 are internal ESP32 SPI flash pins; pin 3 is hardware UART0 RX;
+     pins 24, 28, 44, 46 do not exist on ESP32-WROOM-32.
+   - Confirmed this reference sketch belongs to an Arduino Mega 2560 and cannot be run on ESP32.
+   - The pin assignments in robot_esp32.ino are the authoritative definitions.
+
+2. RECEIVER AUDIO TEST MODE BLOCKER:
+   - robot_esp32.ino line 63 defines '#define AUDIO_HARDWARE_TEST 1'.
+   - In this mode, setup() lines 493-534 (WiFi and esp_now_init) are skipped.
+   - Loop() lines 543-554 runs only playMonoPCMVoiceSample() and delay(2000).
+   - ESP-NOW packet reception is completely inactive until this flag is changed to 0.
+
+3. CONFIRMED POWER & SAFETY SPECIFICATIONS:
+   - Master specification records: 10A BMS (RB10), 10A fuse (RB13), >=5A switch (RB15).
+   - Master specification does not record current ratings for the DC gearmotors.
+   - Documentation/Safety.md line 116 records the confirmed safety interlock:
+     "4. Concurrent movement: Arm commands blocked while rover is moving".
+
+4. CONFIRMED STATUS & PENDING TASKS
+-------------------------------------------------------------------------------
+- Construction status: Unbuilt (not assembled, not wired).
+- Documented pending items:
+  * Set AUDIO_HARDWARE_TEST to 0 in robot_esp32.ino to restore ESP-NOW reception.
+  * Verify 1k/2k ohm divider on HC-SR04 ECHO (GPIO 18) as specified in Notebook Section 4.2.
+  * Verify motor movement tests (Phase 3 tests T3.01-T3.07 in Notebook Section 7 are pending).
+===============================================================================

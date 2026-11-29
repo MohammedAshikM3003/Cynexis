@@ -1,0 +1,62 @@
+===============================================================================
+CYNEXIS — ROBOTIC ARM AUDIT & STATUS UPDATE
+===============================================================================
+File: arm.txt
+Date: 2026-10-12
+Project: CYNEXIS — AI-Powered Gesture-Controlled Robotic Platform
+Subsystem: 4-DOF Robotic Arm & Servo Actuation
+Status: Verification & Audit Complete
+===============================================================================
+
+1. SUBSYSTEM OVERVIEW & CONFIRMED HARDWARE SPECS
+-------------------------------------------------------------------------------
+(Source: CYNEXIS_MASTER_SPECIFICATION.md Section 4.3, Section 9, CHANGELOG.md)
+- Kinematics: 4-DOF Aluminium Arm compatible with DS3218 (RB08)
+- Servos: 4x DS3218 Servo Motor (RB05)
+  * Torque: 20 kg-cm
+  * Operating Range: 270 degrees
+  * Voltage Rating: 4.8V–8.4V
+  * Operating Voltage: 6.5V (CYNEXIS_MASTER_SPECIFICATION.md line 311)
+  * Note: Individual servo current ratings (idle, operating, stall) are NOT
+    recorded in any project document.
+- Architecture History:
+  * Upgraded on 2026-08-04 from MG996R (10 kg-cm) to DS3218 (20 kg-cm, 270 deg)
+    (CHANGELOG.md lines 102, 166).
+- Servo Controller: PCA9685 Servo Driver (RB03)
+  * 16-channel, I2C, 50Hz PWM
+  * Connected to Robot ESP32 via I2C: SDA (GPIO 21), SCL (GPIO 22)
+  * PCA9685 VCC (logic) powered from LM2596 #2 (5V)
+  * PCA9685 V+ (servo rail) powered from LM2596 #1 (6.5V)
+- Voltage Regulator: LM2596 Buck Converter #1, Adjustable, 3A (RB11, line 130)
+
+2. CONFIRMED AUDIT FINDINGS
+-------------------------------------------------------------------------------
+1. REJECTION OF DIRECT-PIN SERVO CONTROL:
+   - Tracked_RC_Rover_Code.txt attempted to attach servos directly to GPIO 6-12.
+   - GPIO 6-11 are internal SPI flash pins on ESP32-WROOM-32; driving them causes
+     fatal CPU crashes.
+   - The official PCA9685 I2C interface (GPIO 21, 22) is confirmed as the valid path.
+
+2. MISSING RECEIVER ARM ACTUATION IMPLEMENTATION:
+   - In robot_esp32.ino lines 30-37, no PCA9685 library (such as Adafruit_PWMServoDriver)
+     is included.
+   - In robot_esp32.ino lines 150-194 (OnDataRecv), the incoming packet 'pkt->arm'
+     (base, shoulder, elbow, gripper) is never referenced or executed.
+   - There is no code in robot_esp32.ino initializing the PCA9685 or setting servo angles.
+
+3. POWER SPECIFICATION STATUS:
+   - Documented regulator: LM2596 #1 rated for 3A adjustable (CYNEXIS_MASTER_SPECIFICATION.md line 130).
+   - Documented servo operating voltage: 6.5V (line 302).
+   - Missing specification: The project records no current draw ratings for the DS3218 servos.
+     Whether a single 3A LM2596 can power four DS3218 servos simultaneously depends on the
+     unrecorded stall and loaded current ratings of the DS3218.
+
+3. CONFIRMED STATUS & PENDING TASKS
+-------------------------------------------------------------------------------
+- Construction status: Arm kit unbuilt; servos unmounted.
+- Documented pending items:
+  * Implement PCA9685 I2C driver integration in robot_esp32.ino.
+  * Connect incoming 'pkt->arm' joint angles in OnDataRecv() to PCA9685 channels.
+  * Tune servo SERVO_MIN_PULSE and SERVO_MAX_PULSE values (Notebook Section 5 pending task).
+  * Calibrate mechanical physical limit angles on the aluminium arm before mounting.
+===============================================================================
