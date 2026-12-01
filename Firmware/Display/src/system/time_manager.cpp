@@ -13,6 +13,8 @@ void time_manager_init() {
     Serial.println("=========================================");
     Serial.printf("[TIME MANAGER] Initializing Wi-Fi connection to SSID: %s...\n", WIFI_SSID);
     WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);
+    Serial.printf("[TIME MANAGER] Wi-Fi sleep mode: %s\n", WiFi.getSleep() ? "ENABLED" : "DISABLED");
     
     // Check if password is "No Password" or empty (Open Wi-Fi Network)
     if (strcmp(WIFI_PASS, "No Password") == 0 || strlen(WIFI_PASS) == 0) {
@@ -74,11 +76,13 @@ bool time_manager_update(TimeData &out_data) {
                 // If open network attempt timed out, try with password string
                 tried_open_network = false;
                 Serial.printf("[TIME MANAGER] Retrying Wi-Fi connection with WPA password...\n");
+                WiFi.setSleep(false);
                 WiFi.begin(WIFI_SSID, WIFI_PASS);
             } else {
                 // If WPA attempt timed out, try open network
                 tried_open_network = true;
                 Serial.printf("[TIME MANAGER] Retrying Wi-Fi connection as Open Network...\n");
+                WiFi.setSleep(false);
                 WiFi.begin(WIFI_SSID);
             }
         }

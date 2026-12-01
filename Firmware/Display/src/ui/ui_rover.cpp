@@ -95,6 +95,14 @@ static void update_headlight_ui(bool on);
 static void update_control_mode_ui(uint8_t mode);
 static void update_volume_ui(uint8_t level);
 
+// H7.4 Change-only rendering caches (reset on Rover create/destroy)
+static bool g_rover_hl_rendered = false;
+static bool g_rover_rendered_hl = false;
+static bool g_rover_mode_rendered = false;
+static uint8_t g_rover_rendered_mode = 255;
+static bool g_rover_vol_rendered = false;
+static uint8_t g_rover_rendered_vol = 255;
+
 // Rover Unified Touch Router using Verified Physical Coordinate Regions
 static uint32_t last_touch_cmd_ms = 0;
 
@@ -259,6 +267,15 @@ static void rover_screen_touch_cb(lv_event_t *e) {
 
 static void update_headlight_ui(bool on) {
   rover_state.headlight_on = on;
+  if (!btn_hl_on || !lv_obj_is_valid(btn_hl_on) ||
+      !btn_hl_off || !lv_obj_is_valid(btn_hl_off)) {
+    return;
+  }
+  if (g_rover_hl_rendered && g_rover_rendered_hl == on) {
+    return;
+  }
+  g_rover_hl_rendered = true;
+  g_rover_rendered_hl = on;
   if (on) {
     lv_obj_set_style_bg_color(btn_hl_on, lv_color_hex(0x2563EB), LV_PART_MAIN);
     lv_obj_set_style_text_color(lv_obj_get_child(btn_hl_on, 0),
@@ -280,7 +297,16 @@ static void update_headlight_ui(bool on) {
 }
 
 static void update_control_mode_ui(uint8_t mode) {
+  if (mode >= 3) return;
   rover_state.control_mode = mode;
+  if (!mode_btns[0] || !lv_obj_is_valid(mode_btns[0])) {
+    return;
+  }
+  if (g_rover_mode_rendered && g_rover_rendered_mode == mode) {
+    return;
+  }
+  g_rover_mode_rendered = true;
+  g_rover_rendered_mode = mode;
   const lv_img_dsc_t *white_icons[3] = {&gesture_white_icon, &voice_white_icon,
                                         &joystick_white_icon};
   const lv_img_dsc_t *black_icons[3] = {&gesture_black_icon, &voice_black_icon,
@@ -288,6 +314,7 @@ static void update_control_mode_ui(uint8_t mode) {
   const char *mode_names[3] = {"GESTURE", "VOICE", "JOYSTICK"};
 
   for (int i = 0; i < 3; i++) {
+    if (!mode_btns[i] || !mode_icons[i]) continue;
     if (i == mode) {
       lv_obj_set_style_bg_color(mode_btns[i], lv_color_hex(0x2563EB),
                                 LV_PART_MAIN);
@@ -306,8 +333,17 @@ static void update_volume_ui(uint8_t level) {
   if (level > 3)
     level = 3;
   rover_state.speaker_level = level;
+  if (!vol_bars[0] || !lv_obj_is_valid(vol_bars[0])) {
+    return;
+  }
+  if (g_rover_vol_rendered && g_rover_rendered_vol == level) {
+    return;
+  }
+  g_rover_vol_rendered = true;
+  g_rover_rendered_vol = level;
 
   for (int i = 0; i < 3; i++) {
+    if (!vol_bars[i]) continue;
     if (i < level) {
       lv_obj_set_style_bg_color(vol_bars[i], lv_color_hex(0x2563EB),
                                 LV_PART_MAIN);
@@ -897,5 +933,34 @@ lv_obj_t *ui_rover_create() {
     }
   }
 
+  Serial.println("[ROVER DEBUG] ui_rover_create COMPLETE");
   return scr;
+}
+
+void ui_rover_destroy() {
+  // Release transient held-button input state and clear all screen-owned widget pointers.
+  // Persistent rover_state is preserved across lazy destruction.
+  lv_obj_t *held_btns[] = { btn_hl_on, btn_hl_off, btn_fwd, btn_bwd, btn_right, btn_left, btn_stop };
+  for (size_t i = 0; i < sizeof(held_btns) / sizeof(held_btns[0]); i++) {
+    if (held_btns[i] && lv_obj_is_valid(held_btns[i])) {
+      lv_obj_clear_state(held_btns[i], LV_STATE_PRESSED);
+    }
+  }
+  btn_hl_on = NULL;
+  btn_hl_off = NULL;
+  btn_fwd = NULL;
+  btn_bwd = NULL;
+  btn_right = NULL;
+  btn_left = NULL;
+  btn_stop = NULL;
+  for (int i = 0; i < 3; i++) {
+    mode_btns[i] = NULL;
+    mode_icons[i] = NULL;
+    vol_bars[i] = NULL;
+    action_btn_objs[i] = NULL;
+  }
+  last_touch_cmd_ms = 0;
+  g_rover_hl_rendered = false;
+  g_rover_mode_rendered = false;
+  g_rover_vol_rendered = false;
 }

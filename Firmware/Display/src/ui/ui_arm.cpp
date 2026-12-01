@@ -55,6 +55,12 @@ static void update_control_mode_ui(uint8_t mode);
 static void select_servo(uint8_t index);
 static void update_servo_status_ui();
 
+// H7.4 Change-only rendering caches (reset on Arm create/destroy)
+static bool g_arm_mode_rendered = false;
+static uint8_t g_arm_rendered_mode = 255;
+static bool g_arm_angles_rendered = false;
+static int16_t g_arm_rendered_angles[7] = { -1, -1, -1, -1, -1, -1, -1 };
+
 // Arm Unified Touch Router using Verified Physical Coordinate Regions
 static uint32_t last_touch_cmd_ms = 0;
 
@@ -247,17 +253,30 @@ static void select_servo(uint8_t index) {
 
 static void update_servo_status_ui() {
   for (int i = 0; i < 7; i++) {
-    if (lbl_servo_angles[i]) {
+    if (lbl_servo_angles[i] && lv_obj_is_valid(lbl_servo_angles[i])) {
+      if (g_arm_angles_rendered && g_arm_rendered_angles[i] == arm_state.servo_angles[i]) {
+        continue;
+      }
+      g_arm_rendered_angles[i] = arm_state.servo_angles[i];
       char buf[16];
       snprintf(buf, sizeof(buf), "%d°", arm_state.servo_angles[i]);
       lv_label_set_text(lbl_servo_angles[i], buf);
     }
   }
+  g_arm_angles_rendered = true;
 }
 
 static void update_control_mode_ui(uint8_t mode) {
   if (mode >= 3) return;
   arm_state.control_mode = mode;
+  if (!mode_btns[0] || !lv_obj_is_valid(mode_btns[0])) {
+    return;
+  }
+  if (g_arm_mode_rendered && g_arm_rendered_mode == mode) {
+    return;
+  }
+  g_arm_mode_rendered = true;
+  g_arm_rendered_mode = mode;
   const lv_img_dsc_t *white_icons[3] = {&gesture_white_icon, &voice_white_icon, &joystick_white_icon};
   const lv_img_dsc_t *black_icons[3] = {&gesture_black_icon, &voice_black_icon, &joystick_black_icon};
   const char *mode_names[3] = {"GESTURE", "VOICE", "JOYSTICK"};
@@ -694,4 +713,36 @@ lv_obj_t *ui_arm_create() {
 
   Serial.println("[ARM DEBUG 8] ui_arm_create COMPLETE");
   return scr;
+}
+
+void ui_arm_destroy() {
+  // Release transient held-button input state and clear all screen-owned widget pointers.
+  // Persistent arm_state is preserved across lazy destruction; zero servo commands are sent.
+  lv_obj_t *held_btns[] = { btn_back, btn_minus, btn_plus, btn_rest, btn_stop };
+  for (size_t i = 0; i < sizeof(held_btns) / sizeof(held_btns[0]); i++) {
+    if (held_btns[i] && lv_obj_is_valid(held_btns[i])) {
+      lv_obj_clear_state(held_btns[i], LV_STATE_PRESSED);
+    }
+  }
+  btn_back = NULL;
+  for (int i = 0; i < 3; i++) {
+    mode_btns[i] = NULL;
+    mode_icons[i] = NULL;
+    action_btn_objs[i] = NULL;
+  }
+  for (int i = 0; i < 7; i++) {
+    servo_btns[i] = NULL;
+    servo_btn_labels[i] = NULL;
+    lbl_servo_angles[i] = NULL;
+  }
+  lbl_ctrl_title = NULL;
+  lbl_ctrl_angle = NULL;
+  btn_minus = NULL;
+  btn_plus = NULL;
+  btn_rest = NULL;
+  btn_stop = NULL;
+  last_touch_cmd_ms = 0;
+  g_arm_mode_rendered = false;
+  g_arm_angles_rendered = false;
+  for (int i = 0; i < 7; i++) g_arm_rendered_angles[i] = -1;
 }

@@ -24,7 +24,18 @@ enum ScreenId {
     SCREEN_CALIBRATION
 };
 
+enum ScreenPolicy {
+    POLICY_LAZY = 0,
+    POLICY_LEGACY_EAGER = 1
+};
+
 void ui_init(const SystemStatus &initial_status);
 void ui_switch_to(ScreenId screen);
+
+// VA-3.5 H2/H3 Screen Lifecycle Manager API
+ScreenId ui_get_active_screen();
+bool ui_is_transition_in_progress();
+ScreenPolicy ui_get_screen_policy(ScreenId screen);
+void ui_notify_boot_complete();
 
 #endif // UI_H

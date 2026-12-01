@@ -9,7 +9,9 @@
 #define INMP441_PCM_BITS              16
 #define INMP441_PCM_CHANNELS          1
 #define INMP441_CAPTURE_FRAME_SAMPLES 320
+#ifndef INMP441_CAPTURE_RING_FRAMES
 #define INMP441_CAPTURE_RING_FRAMES   50
+#endif
 
 enum class Inmp441VadState : uint8_t {
     CALIBRATING = 0,
@@ -31,6 +33,15 @@ struct Inmp441CaptureStats {
 
 void inmp441_test_setup();
 void inmp441_test_loop();
+
+// Phase VA-2 Global Microphone Control API (non-blocking, authoritative state)
+void inmp441_set_enabled(bool enabled);
+bool inmp441_is_enabled();
+void inmp441_set_playback_mute(bool muted);
+bool inmp441_is_playback_muted();
+bool inmp441_is_capture_active();
+bool inmp441_is_backend_connected();
+bool inmp441_is_processing();
 
 // Phase 3 VAD interface
 Inmp441VadState inmp441_vad_get_state();

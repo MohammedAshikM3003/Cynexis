@@ -1,0 +1,68 @@
+﻿
+
+Algorithm : SHA256
+Hash      : 02557141E6AE417F283511C728BC735334DF6400778F525FE2A34D5C7B7B6801
+Path      : D:\Cynexis\Backups\VA-3.5.2\platformio.ini
+
+Algorithm : SHA256
+Hash      : 3D234A7471F67B013686DABD4DEE7C1FA915C9928463616A94BC9297ACF1ABF8
+Path      : D:\Cynexis\Backups\VA-3.5.2\bin_h2\bootloader.bin
+
+Algorithm : SHA256
+Hash      : C1EE635BEC2B3456F4BA4427642B6BC8F56144CE8D89D68D7EDE0895BF7934BE
+Path      : D:\Cynexis\Backups\VA-3.5.2\bin_h2\firmware.bin
+
+Algorithm : SHA256
+Hash      : AAAE2888C5A6A348004B5B436F47ABB25AE32E72D9003902955A998EDA723EDD
+Path      : D:\Cynexis\Backups\VA-3.5.2\bin_h2\partitions.bin
+
+Algorithm : SHA256
+Hash      : 3D234A7471F67B013686DABD4DEE7C1FA915C9928463616A94BC9297ACF1ABF8
+Path      : D:\Cynexis\Backups\VA-3.5.2\bin_pre_va35\bootloader.bin
+
+Algorithm : SHA256
+Hash      : 35C67CEA364C072776A22012FE52D479282DBFC8FB2BD22AD921A4BA75355258
+Path      : D:\Cynexis\Backups\VA-3.5.2\bin_pre_va35\firmware.bin
+
+Algorithm : SHA256
+Hash      : AAAE2888C5A6A348004B5B436F47ABB25AE32E72D9003902955A998EDA723EDD
+Path      : D:\Cynexis\Backups\VA-3.5.2\bin_pre_va35\partitions.bin
+
+Algorithm : SHA256
+Hash      : 3D234A7471F67B013686DABD4DEE7C1FA915C9928463616A94BC9297ACF1ABF8
+Path      : D:\Cynexis\Backups\VA-3.5.2\bin_stage_d2\bootloader.bin
+
+Algorithm : SHA256
+Hash      : 79E40EDC00FB00B910FDBD83312F357050B558B8A452429FE6E93FBFCD5AD82A
+Path      : D:\Cynexis\Backups\VA-3.5.2\bin_stage_d2\firmware.bin
+
+Algorithm : SHA256
+Hash      : AAAE2888C5A6A348004B5B436F47ABB25AE32E72D9003902955A998EDA723EDD
+Path      : D:\Cynexis\Backups\VA-3.5.2\bin_stage_d2\partitions.bin
+
+Algorithm : SHA256
+Hash      : 2007DFD6216F790C038E89C65C43A117AC113FC8D64EF3D173B149D7C131DE00
+Path      : D:\Cynexis\Backups\VA-3.5.2\src_diag\diag_stage_d2_main.cpp
+
+Algorithm : SHA256
+Hash      : EB453029DF1FFC8671D1408FCA9078C9D3A97BB018AA7CCCAA45ECE0DD7CD943
+Path      : D:\Cynexis\Backups\VA-3.5.2\src_diag\diag_stage_d2_ui.cpp
+
+Algorithm : SHA256
+Hash      : FA64B66BF53FF29B8913BFCEBCE3227BEAA8972CF847BE0D2F7661CA099EF18C
+Path      : D:\Cynexis\Backups\VA-3.5.2\src_h2\main.cpp
+
+Algorithm : SHA256
+Hash      : 264B886F9AC61E472BDDD4E178AB2C1D2E41C8F8A68940120E22469D11DC43E0
+Path      : D:\Cynexis\Backups\VA-3.5.2\src_h2\ui.cpp
+
+Algorithm : SHA256
+Hash      : FF009EDBFAE9F51CC242FB75615F1E2DB4C0FAFD8163EB804082964FD99FDB99
+Path      : D:\Cynexis\Backups\VA-3.5.2\src_h2\ui.h
+
+Algorithm : SHA256
+Hash      : 082895C5764E007D779EEF54C4A831631037C9914BCB2086DA97435FECF99FBC
+Path      : D:\Cynexis\Backups\VA-3.5.2\src_h2\ui_boot.cpp
+
+
+

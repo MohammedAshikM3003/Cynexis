@@ -1,5 +1,7 @@
 #include "ui_boot.h"
+#include "ui.h"
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 
 // State handles for Boot Animation elements
 static lv_obj_t * scr_boot = NULL;
@@ -33,6 +35,59 @@ static bool phase_3_2_done = false;
 static bool phase_4_5_done = false;
 static bool phase_5_3_done = false;
 static bool phase_6_0_done = false;
+static bool boot_cleanup_done = false;
+
+static void clear_boot_handles() {
+    bg_panel = NULL;
+    logo_container = NULL;
+    logo_icon = NULL;
+    lbl_title = NULL;
+    lbl_subtitle = NULL;
+    init_container = NULL;
+    lbl_init_status = NULL;
+    bar_init = NULL;
+    check_container = NULL;
+    for (int i = 0; i < 5; i++) {
+        lbl_checks[i] = NULL;
+    }
+    branding_container = NULL;
+    lbl_ready_badge = NULL;
+    target_next_screen = NULL;
+}
+
+static void boot_cleanup_resources() {
+    if (boot_cleanup_done) {
+        return;
+    }
+    if (!target_next_screen || !lv_obj_is_valid(target_next_screen)) {
+        Serial.println("[BOOT ERR] Replacement screen invalid; aborting boot cleanup");
+        return;
+    }
+
+    boot_cleanup_done = true;
+
+    if (boot_timer) {
+        lv_timer_del(boot_timer);
+        boot_timer = NULL;
+    }
+
+    if (lv_scr_act() != target_next_screen) {
+        lv_scr_load(target_next_screen);
+    }
+
+    // Delete scr_boot synchronously from timer context only after target_next_screen is active
+    if (scr_boot && lv_obj_is_valid(scr_boot) && lv_scr_act() != scr_boot) {
+        lv_obj_del(scr_boot);
+    }
+    scr_boot = NULL;
+
+    clear_boot_handles();
+    ui_notify_boot_complete();
+
+    Serial.printf("[BOOT MEM] POST_CLEANUP dma=%lu largest_dma=%lu\n",
+                  (unsigned long)heap_caps_get_free_size(MALLOC_CAP_DMA),
+                  (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_DMA));
+}
 
 static const char * check_labels[5] = {
     "ESP32", "MOTORS", "ARM", "SENSORS", "CAMERA"
@@ -40,6 +95,10 @@ static const char * check_labels[5] = {
 
 // Non-blocking Timer Callback driving the 0.0s - 6.0s Boot Sequence
 static void boot_timer_cb(lv_timer_t * timer) {
+    (void)timer;
+    if (phase_6_0_done || boot_cleanup_done || !scr_boot || !lv_obj_is_valid(scr_boot)) {
+        return;
+    }
     uint32_t elapsed = lv_tick_get() - start_time_ms;
 
     // --- PHASE 1: 0.5s - Light-blue background elements appear ---
@@ -115,26 +174,31 @@ static void boot_timer_cb(lv_timer_t * timer) {
     if (elapsed >= 6000 && !phase_6_0_done) {
         phase_6_0_done = true;
         Serial.println("[BOOT SCREEN] Animation sequence complete (6.0s)! Transitioning to Home UI...");
-
-        // Stop boot timer
-        if (boot_timer) {
-            lv_timer_del(boot_timer);
-            boot_timer = NULL;
-        }
-
-        // Load Home Screen directly and clean up boot screen
-        if (target_next_screen) {
-            lv_scr_load(target_next_screen);
-            if (scr_boot) {
-                lv_obj_del_async(scr_boot);
-                scr_boot = NULL;
-            }
-        }
+        boot_cleanup_resources();
     }
 }
 
 void ui_boot_start(lv_obj_t * next_screen) {
+    if (!next_screen || !lv_obj_is_valid(next_screen)) {
+        return;
+    }
+    if (scr_boot && lv_obj_is_valid(scr_boot)) {
+        Serial.println("[BOOT WARN] Boot sequence already active; ignoring duplicate start");
+        return;
+    }
+    if (boot_timer) {
+        lv_timer_del(boot_timer);
+        boot_timer = NULL;
+    }
+    scr_boot = NULL;
+    clear_boot_handles();
+
+    Serial.printf("[BOOT MEM] PRE_BOOT dma=%lu largest_dma=%lu\n",
+                  (unsigned long)heap_caps_get_free_size(MALLOC_CAP_DMA),
+                  (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_DMA));
+
     target_next_screen = next_screen;
+    boot_cleanup_done = false;
 
     // Reset phase flags
     phase_0_5_done = false;
@@ -272,5 +336,8 @@ void ui_boot_start(lv_obj_t * next_screen) {
     start_time_ms = lv_tick_get();
     boot_timer = lv_timer_create(boot_timer_cb, 20, NULL);
 
+    Serial.printf("[BOOT MEM] DURING_BOOT dma=%lu largest_dma=%lu\n",
+                  (unsigned long)heap_caps_get_free_size(MALLOC_CAP_DMA),
+                  (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_DMA));
     Serial.println("[BOOT SCREEN] Non-blocking CYNEXIS boot animation started!");
 }

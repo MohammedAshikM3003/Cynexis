@@ -4,6 +4,7 @@
 #include "assets/arm_icon.h"
 #include "assets/camera_icon.h"
 #include "assets/app_icon.h"
+#include <cstring>
 
 // LVGL Clock Label Handles (LOCKED & UNTOUCHED)
 static lv_obj_t *lbl_hour = NULL;
@@ -21,53 +22,138 @@ static lv_obj_t *widget_arm = NULL;
 static lv_obj_t *widget_camera = NULL;
 static lv_obj_t *widget_apps = NULL;
 
-void ui_home_update_clock(const TimeData &time_data) {
+// Cached time state so Home restores current clock immediately on lazy recreation
+static TimeData g_cached_time = {};
+static bool g_has_cached_time = false;
+
+// H7.1 Change-only rendering state & bounded counters (reset on Home create/destroy)
+static TimeData g_rendered_time = {};
+static bool g_home_clock_rendered = false;
+static SystemStatus g_rendered_status = {};
+static bool g_home_status_rendered = false;
+static uint32_t g_clock_req_count = 0;
+static uint32_t g_clock_applied_count = 0;
+static uint32_t g_clock_skipped_count = 0;
+
+static bool device_status_equal(const DeviceStatus &a, const DeviceStatus &b) {
+  if (a.connected != b.connected || a.battery != b.battery || a.hex_color != b.hex_color) {
+    return false;
+  }
+  const char *sa = a.state ? a.state : "";
+  const char *sb = b.state ? b.state : "";
+  return std::strcmp(sa, sb) == 0;
+}
+
+static bool apply_clock_to_widgets(const TimeData &time_data, bool force_all) {
+  if (!lbl_hour || !lv_obj_is_valid(lbl_hour)) {
+    return false;
+  }
+  bool changed = false;
+
   if (!time_data.is_synced) {
-    if (lbl_hour) {
+    if (force_all || g_rendered_time.is_synced) {
       lv_label_set_text(lbl_hour, "SYNC...");
-      lv_obj_invalidate(lbl_hour);
+      if (lbl_minute && lv_obj_is_valid(lbl_minute)) lv_label_set_text(lbl_minute, "");
+      if (lbl_day && lv_obj_is_valid(lbl_day)) lv_label_set_text(lbl_day, "");
+      if (lbl_date && lv_obj_is_valid(lbl_date)) lv_label_set_text(lbl_date, "");
+      changed = true;
     }
-    if (lbl_minute) {
-      lv_label_set_text(lbl_minute, "");
-      lv_obj_invalidate(lbl_minute);
-    }
-    if (lbl_day) {
-      lv_label_set_text(lbl_day, "");
-      lv_obj_invalidate(lbl_day);
-    }
-    if (lbl_date) {
-      lv_label_set_text(lbl_date, "");
-      lv_obj_invalidate(lbl_date);
-    }
+    g_rendered_time = time_data;
+    g_home_clock_rendered = true;
+    return changed;
+  }
+
+  bool was_unsynced = force_all || !g_rendered_time.is_synced;
+  if (time_data.hour_str && (was_unsynced || std::strcmp(g_rendered_time.hour_str, time_data.hour_str) != 0)) {
+    lv_label_set_text(lbl_hour, time_data.hour_str);
+    changed = true;
+  }
+  if (lbl_minute && lv_obj_is_valid(lbl_minute) && time_data.min_str &&
+      (was_unsynced || std::strcmp(g_rendered_time.min_str, time_data.min_str) != 0)) {
+    lv_label_set_text(lbl_minute, time_data.min_str);
+    changed = true;
+  }
+  if (lbl_day && lv_obj_is_valid(lbl_day) && time_data.day_str &&
+      (was_unsynced || std::strcmp(g_rendered_time.day_str, time_data.day_str) != 0)) {
+    lv_label_set_text(lbl_day, time_data.day_str);
+    changed = true;
+  }
+  if (lbl_date && lv_obj_is_valid(lbl_date) && time_data.date_str &&
+      (was_unsynced || std::strcmp(g_rendered_time.date_str, time_data.date_str) != 0)) {
+    lv_label_set_text(lbl_date, time_data.date_str);
+    changed = true;
+  }
+
+  if (changed) {
+    g_rendered_time = time_data;
+    g_home_clock_rendered = true;
+  }
+  return changed;
+}
+
+void ui_home_update_clock(const TimeData &time_data) {
+  g_clock_req_count++;
+  g_cached_time = time_data;
+  g_has_cached_time = true;
+
+  if (!lbl_hour || !lv_obj_is_valid(lbl_hour)) {
+    g_clock_skipped_count++;
     return;
   }
 
-  if (lbl_hour && time_data.hour_str) {
-    lv_label_set_text(lbl_hour, time_data.hour_str);
-    lv_obj_invalidate(lbl_hour);
-  }
-  if (lbl_minute && time_data.min_str) {
-    lv_label_set_text(lbl_minute, time_data.min_str);
-    lv_obj_invalidate(lbl_minute);
-  }
-  if (lbl_day && time_data.day_str) {
-    lv_label_set_text(lbl_day, time_data.day_str);
-    lv_obj_invalidate(lbl_day);
-  }
-  if (lbl_date && time_data.date_str) {
-    lv_label_set_text(lbl_date, time_data.date_str);
-    lv_obj_invalidate(lbl_date);
+  if (!apply_clock_to_widgets(time_data, !g_home_clock_rendered)) {
+    g_clock_skipped_count++;
+    return;
   }
 
+  g_clock_applied_count++;
   Serial.printf("[UI CLOCK UPDATE] Hour: %s | Min: %s | Day: %s | Date: %s\n",
                 time_data.hour_str, time_data.min_str, time_data.day_str,
                 time_data.date_str);
 }
 
 void ui_home_update_status(const SystemStatus &status) {
-  ui_update_status_card(card_rover, status.rover);
-  ui_update_status_card(card_control, status.control_glove);
-  ui_update_status_card(card_status, status.status_glove);
+  if (card_rover.card_obj && lv_obj_is_valid(card_rover.card_obj) &&
+      (!g_home_status_rendered || !device_status_equal(g_rendered_status.rover, status.rover))) {
+    ui_update_status_card(card_rover, status.rover);
+    g_rendered_status.rover = status.rover;
+  }
+  if (card_control.card_obj && lv_obj_is_valid(card_control.card_obj) &&
+      (!g_home_status_rendered || !device_status_equal(g_rendered_status.control_glove, status.control_glove))) {
+    ui_update_status_card(card_control, status.control_glove);
+    g_rendered_status.control_glove = status.control_glove;
+  }
+  if (card_status.card_obj && lv_obj_is_valid(card_status.card_obj) &&
+      (!g_home_status_rendered || !device_status_equal(g_rendered_status.status_glove, status.status_glove))) {
+    ui_update_status_card(card_status, status.status_glove);
+    g_rendered_status.status_glove = status.status_glove;
+  }
+  if (card_rover.card_obj && lv_obj_is_valid(card_rover.card_obj)) {
+    g_home_status_rendered = true;
+  }
+}
+
+void ui_home_get_clock_stats(uint32_t *req, uint32_t *applied, uint32_t *skipped) {
+  if (req) *req = g_clock_req_count;
+  if (applied) *applied = g_clock_applied_count;
+  if (skipped) *skipped = g_clock_skipped_count;
+}
+
+void ui_home_destroy() {
+  lbl_hour = NULL;
+  lbl_minute = NULL;
+  lbl_day = NULL;
+  lbl_date = NULL;
+  card_rover = {};
+  card_control = {};
+  card_status = {};
+  widget_arm = NULL;
+  widget_camera = NULL;
+  widget_apps = NULL;
+  g_home_clock_rendered = false;
+  g_home_status_rendered = false;
+  g_rendered_time = {};
+  g_rendered_status = {};
 }
 
 static void bottom_widget_event_cb(lv_event_t * e) {
@@ -137,6 +223,9 @@ static lv_obj_t* create_bottom_widget(lv_obj_t * parent, int x, int y, int w, in
 lv_obj_t *ui_home_create(const SystemStatus &initial_status) {
   // 1. Create Base Screen Container
   lv_obj_t *scr = lv_obj_create(NULL);
+  if (!scr || !lv_obj_is_valid(scr)) {
+    return NULL;
+  }
   lv_obj_set_style_pad_all(scr, 0, LV_PART_MAIN);
   lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -215,6 +304,13 @@ lv_obj_t *ui_home_create(const SystemStatus &initial_status) {
 
   widget_apps = create_bottom_widget(bg_img, 216, 190, 96, 44,
                                      "APPS", &app_icon, SCREEN_APPS);
+
+  g_home_clock_rendered = false;
+  g_rendered_status = initial_status;
+  g_home_status_rendered = true;
+  if (g_has_cached_time) {
+    apply_clock_to_widgets(g_cached_time, true);
+  }
 
   return scr;
 }

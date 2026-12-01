@@ -263,6 +263,9 @@ lv_obj_t* ui_apps_create() {
     Serial.println("[APP DEBUG] ui_apps_create BEGIN");
     // 1. Base Screen Container (320x240)
     lv_obj_t * scr = lv_obj_create(NULL);
+    if (!scr || !lv_obj_is_valid(scr)) {
+        return NULL;
+    }
     Serial.printf("[APP DEBUG] scr = %p\n", scr);
     lv_obj_set_style_pad_all(scr, 0, LV_PART_MAIN);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
@@ -354,6 +357,15 @@ lv_obj_t* ui_apps_create() {
     update_page_view(1);
 
     return scr;
+}
+
+void ui_apps_destroy() {
+    page1_container = NULL;
+    page2_container = NULL;
+    btn_page_nav = NULL;
+    lbl_page_nav = NULL;
+    page_nav_touched_down = false;
+    current_page = 1;
 }
 
 

@@ -1,0 +1,278 @@
+#include "ui.h"
+#include "ui_home.h"
+#include "ui_rover.h"
+#include "ui_arm.h"
+#include "ui_apps.h"
+#include "ui_assistant.h"
+#include <Arduino.h>
+#include <esp_heap_caps.h>
+
+// Cached initial status for future lazy recreation of Home (H3+)
+static SystemStatus g_cached_status;
+
+// Screen object slots
+static lv_obj_t *screen_home = NULL;
+static lv_obj_t *screen_rover = NULL;
+static lv_obj_t *screen_arm = NULL;
+static lv_obj_t *screen_apps = NULL;
+static lv_obj_t *screen_assistant = NULL;
+
+// Lifecycle manager state
+static ScreenId g_active_screen = SCREEN_BOOT;
+static bool g_transition_in_progress = false;
+static bool g_lazy_mode = false; // Retained false during H2 (eager mode); enabled per-screen in H3+
+
+typedef lv_obj_t *(*ScreenCreateFn)();
+typedef void (*ScreenDestroyFn)();
+
+struct ScreenLifecycleEntry {
+    ScreenId id;
+    const char *name;
+    lv_obj_t **slot;
+    ScreenCreateFn create_fn;
+    ScreenDestroyFn destroy_fn;
+};
+
+struct ScreenRuntimeState {
+    bool pending_delete;
+    lv_obj_t *pending_delete_obj;
+    uint32_t instance_id;
+    uint32_t delete_req_ms;
+};
+
+static lv_obj_t *create_home_wrapper() {
+    return ui_home_create(g_cached_status);
+}
+
+static const ScreenLifecycleEntry k_screen_table[] = {
+    { SCREEN_HOME,      "HOME",      &screen_home,      create_home_wrapper,  NULL },
+    { SCREEN_ROVER,     "ROVER",     &screen_rover,     ui_rover_create,      NULL },
+    { SCREEN_ARM,       "ARM",       &screen_arm,       ui_arm_create,        NULL },
+    { SCREEN_APPS,      "APPS",      &screen_apps,      ui_apps_create,       NULL },
+    { SCREEN_ASSISTANT, "ASSISTANT", &screen_assistant, ui_assistant_create,  NULL },
+};
+
+static const size_t k_screen_count = sizeof(k_screen_table) / sizeof(k_screen_table[0]);
+static ScreenRuntimeState g_screen_rt[k_screen_count] = {};
+
+static int find_screen_index(ScreenId id) {
+    for (size_t i = 0; i < k_screen_count; i++) {
+        if (k_screen_table[i].id == id) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static void log_lifecycle_mem(const char *tag, const char *screen_name, uint32_t dur_ms) {
+    uint32_t free_heap = ESP.getFreeHeap();
+    uint32_t int_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    uint32_t dma_free = heap_caps_get_free_size(MALLOC_CAP_DMA);
+    uint32_t largest_dma = heap_caps_get_largest_free_block(MALLOC_CAP_DMA);
+    Serial.printf("[UI LC %s] scr=%s dur_ms=%lu heap=%lu int=%lu dma=%lu largest_dma=%lu\n",
+                  tag,
+                  screen_name,
+                  (unsigned long)dur_ms,
+                  (unsigned long)free_heap,
+                  (unsigned long)int_free,
+                  (unsigned long)dma_free,
+                  (unsigned long)largest_dma);
+}
+
+static void on_screen_deleted_cb(lv_event_t *e) {
+    if (!e || lv_event_get_code(e) != LV_EVENT_DELETE) {
+        return;
+    }
+    int idx = (int)(intptr_t)lv_event_get_user_data(e);
+    if (idx < 0 || (size_t)idx >= k_screen_count) {
+        return;
+    }
+    lv_obj_t *deleted_obj = lv_event_get_target(e);
+    ScreenRuntimeState &rt = g_screen_rt[idx];
+    const ScreenLifecycleEntry &entry = k_screen_table[idx];
+
+    // Guard: an old deletion callback must never clear a newer screen instance
+    if (rt.pending_delete && rt.pending_delete_obj == deleted_obj) {
+        uint32_t dt = millis() - rt.delete_req_ms;
+        rt.pending_delete = false;
+        rt.pending_delete_obj = NULL;
+        log_lifecycle_mem("DESTROY_CONFIRMED", entry.name, dt);
+    } else if (*entry.slot == deleted_obj) {
+        *entry.slot = NULL;
+    }
+}
+
+static bool any_delete_pending() {
+    for (size_t i = 0; i < k_screen_count; i++) {
+        if (g_screen_rt[i].pending_delete) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static lv_obj_t *ensure_screen_created(int idx) {
+    if (idx < 0 || (size_t)idx >= k_screen_count) {
+        return NULL;
+    }
+    const ScreenLifecycleEntry &entry = k_screen_table[idx];
+    ScreenRuntimeState &rt = g_screen_rt[idx];
+    if (!entry.slot) {
+        return NULL;
+    }
+
+    // Prevent premature recreation while previous instance of this screen is awaiting async deletion
+    if (rt.pending_delete) {
+        Serial.printf("[UI LC WARN] Screen %s awaiting async deletion; deferring creation\n", entry.name);
+        return NULL;
+    }
+
+    // Duplicate-creation prevention
+    if (*entry.slot && lv_obj_is_valid(*entry.slot)) {
+        return *entry.slot;
+    }
+    *entry.slot = NULL;
+    if (!entry.create_fn) {
+        return NULL;
+    }
+
+    uint32_t t0 = millis();
+    lv_obj_t *created = entry.create_fn();
+    uint32_t dt = millis() - t0;
+
+    if (!created || !lv_obj_is_valid(created)) {
+        Serial.printf("[UI LC ERR] Allocation failed creating screen=%s\n", entry.name);
+        *entry.slot = NULL;
+        return NULL;
+    }
+
+    rt.instance_id++;
+    lv_obj_add_event_cb(created, on_screen_deleted_cb, LV_EVENT_DELETE, (void *)(intptr_t)idx);
+    *entry.slot = created;
+    log_lifecycle_mem("CREATE", entry.name, dt);
+    return created;
+}
+
+static void destroy_inactive_screen(int idx, lv_obj_t *old_scr) {
+    if (idx < 0 || (size_t)idx >= k_screen_count || !old_scr) {
+        return;
+    }
+    const ScreenLifecycleEntry &entry = k_screen_table[idx];
+    ScreenRuntimeState &rt = g_screen_rt[idx];
+    if (!entry.slot) {
+        return;
+    }
+    if (lv_scr_act() == old_scr) {
+        Serial.printf("[UI LC ERR] Refusing to delete active screen=%s\n", entry.name);
+        return;
+    }
+    if (rt.pending_delete && rt.pending_delete_obj == old_scr) {
+        Serial.printf("[UI LC WARN] Duplicate async delete ignored for screen=%s\n", entry.name);
+        return;
+    }
+
+    if (entry.destroy_fn) {
+        entry.destroy_fn();
+    }
+    *entry.slot = NULL;
+
+    if (lv_obj_is_valid(old_scr)) {
+        rt.pending_delete = true;
+        rt.pending_delete_obj = old_scr;
+        rt.delete_req_ms = millis();
+        lv_obj_del_async(old_scr);
+        Serial.printf("[UI LC DESTROY_SCHED] scr=%s\n", entry.name);
+    }
+}
+
+void ui_init(const SystemStatus &initial_status) {
+    g_cached_status = initial_status;
+    g_active_screen = SCREEN_BOOT;
+    g_transition_in_progress = false;
+    for (size_t i = 0; i < k_screen_count; i++) {
+        g_screen_rt[i] = {};
+    }
+
+    // H2 preserves eager creation; H3+ will switch to on-demand creation.
+    ensure_screen_created(find_screen_index(SCREEN_HOME));
+    ensure_screen_created(find_screen_index(SCREEN_ROVER));
+    ensure_screen_created(find_screen_index(SCREEN_ARM));
+    ensure_screen_created(find_screen_index(SCREEN_APPS));
+    ensure_screen_created(find_screen_index(SCREEN_ASSISTANT));
+
+    log_lifecycle_mem("POST_INIT", "ALL_EAGER", 0);
+
+    // Start non-blocking CYNEXIS boot animation (0.0s - 6.0s sequence).
+    // g_active_screen remains SCREEN_BOOT until ui_notify_boot_complete().
+    if (screen_home && lv_obj_is_valid(screen_home)) {
+        ui_boot_start(screen_home);
+    }
+}
+
+void ui_switch_to(ScreenId screen) {
+    if (g_transition_in_progress || any_delete_pending()) {
+        Serial.printf("[UI LC] Transition/deletion pending; ignoring switch to %d\n", (int)screen);
+        return;
+    }
+
+    int target_idx = find_screen_index(screen);
+    if (target_idx < 0) {
+        switch (screen) {
+            case SCREEN_CAMERA:      Serial.println("[UI NAV] Camera App tapped (screen pending implementation)"); break;
+            case SCREEN_DEMO:        Serial.println("[UI NAV] Demo App tapped (screen pending implementation)"); break;
+            case SCREEN_GALLERY:     Serial.println("[UI NAV] Gallery App tapped (screen pending implementation)"); break;
+            case SCREEN_CONTROL:     Serial.println("[UI NAV] Control App tapped (screen pending implementation)"); break;
+            case SCREEN_STATUS:      Serial.println("[UI NAV] Status App tapped (screen pending implementation)"); break;
+            case SCREEN_ALERTS:      Serial.println("[UI NAV] Alerts App tapped (screen pending implementation)"); break;
+            case SCREEN_EMERGENCY:   Serial.println("[APP DRAWER] Emergency selected"); break;
+            case SCREEN_SETTINGS:    Serial.println("[APP DRAWER] Settings selected"); break;
+            case SCREEN_LOGS:        Serial.println("[APP DRAWER] Logs selected"); break;
+            case SCREEN_CALIBRATION: Serial.println("[APP DRAWER] Calibration selected"); break;
+            default:                 break;
+        }
+        return;
+    }
+
+    g_transition_in_progress = true;
+
+    ScreenId prev_id = g_active_screen;
+    int prev_idx = find_screen_index(prev_id);
+    lv_obj_t *prev_scr = (prev_idx >= 0 && k_screen_table[prev_idx].slot) ? *k_screen_table[prev_idx].slot : NULL;
+
+    lv_obj_t *next_scr = ensure_screen_created(target_idx);
+    if (!next_scr || !lv_obj_is_valid(next_scr)) {
+        // Allocation failure or pending deletion: preserve current active screen
+        g_transition_in_progress = false;
+        return;
+    }
+
+    if (lv_scr_act() != next_scr) {
+        lv_scr_load(next_scr);
+    }
+    g_active_screen = screen;
+
+    if (g_lazy_mode && prev_idx >= 0 && prev_id != screen && prev_scr && prev_scr != next_scr &&
+        k_screen_table[prev_idx].destroy_fn) {
+        destroy_inactive_screen(prev_idx, prev_scr);
+    }
+
+    g_transition_in_progress = false;
+}
+
+ScreenId ui_get_active_screen() {
+    return g_active_screen;
+}
+
+bool ui_is_transition_in_progress() {
+    return g_transition_in_progress || any_delete_pending();
+}
+
+void ui_set_lazy_mode(bool enabled) {
+    g_lazy_mode = enabled;
+}
+
+void ui_notify_boot_complete() {
+    if (screen_home && lv_obj_is_valid(screen_home) && lv_scr_act() == screen_home) {
+        g_active_screen = SCREEN_HOME;
+    }
+}

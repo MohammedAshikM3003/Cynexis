@@ -11,5 +11,6 @@
 extern TFT_eSPI tft;
 
 void display_init();
+void display_get_flush_stats(uint32_t *calls, uint32_t *mean_us, uint32_t *max_us);
 
 #endif // DISPLAY_H
