@@ -2,6 +2,9 @@
 #include "assistant_conversation.h"
 #include "stt_tx_sm.h"
 #include "tcp_diag.h"
+#ifdef CYNEXIS_HEAP_RING
+#include <esp_heap_caps.h>
+#endif
 #include <WiFi.h>
 #include <driver/i2s.h>
 #include <lwip/sockets.h>
@@ -78,9 +81,16 @@ static uint32_t g_vad_speech_start_ms  = 0;
 static uint32_t g_vad_hangover_start_ms = 0;
 static int32_t  g_vad_speech_peak      = 0;
 
-// Phase 4 Audio Capture state (static ring buffer, zero dynamic allocation)
+// Phase 4 Audio Capture state (static ring by default; boot-heap ring under CYNEXIS_HEAP_RING)
+#ifdef CYNEXIS_HEAP_RING
+static int16_t  (*g_cap_ring)[INMP441_CAPTURE_FRAME_SAMPLES] = nullptr;
+static uint32_t *g_cap_frame_ts = nullptr;
+static bool     g_cap_ring_ready = false;
+static bool     g_cap_alloc_attempted = false;
+#else
 static int16_t  g_cap_ring[INMP441_CAPTURE_RING_FRAMES][INMP441_CAPTURE_FRAME_SAMPLES];
 static uint32_t g_cap_frame_ts[INMP441_CAPTURE_RING_FRAMES];
+#endif
 static int16_t  g_cap_preroll[VAD_ONSET_FRAMES][INMP441_CAPTURE_FRAME_SAMPLES];
 static int16_t  g_cap_cur_frame[INMP441_CAPTURE_FRAME_SAMPLES];
 static uint8_t  g_cap_preroll_idx      = 0;
@@ -116,9 +126,12 @@ static QueueHandle_t g_i2s_evt_q         = nullptr;
 #endif
 static SttTxStats g_tx_stats             = {0, 0, 0, 0};
 static int16_t    g_stt_batch_tmp[STT_TX_BATCH_FRAMES][INMP441_CAPTURE_FRAME_SAMPLES];
-static bool       g_stt_utt_active       = false;
-static bool       g_stt_pending_end      = false;
-static bool       g_stt_awaiting_reply   = false;
+static bool       g_stt_utt_active          = false;
+static bool       g_stt_pending_end         = false;
+static bool       g_stt_fin_deadline_active = false;
+static uint32_t   g_stt_fin_start_ms        = 0;
+static bool       g_stt_awaiting_reply      = false;
+static bool       g_prev_loop_valid         = false;
 static uint32_t   g_stt_reply_start_ms   = 0;
 static uint32_t   g_stt_tx_frames        = 0;
 static uint32_t   g_stt_dropped_frames   = 0;
@@ -161,6 +174,38 @@ void inmp441_test_setup() {
     Serial.println("[INMP441] Phase 1 & 2 Setup");
     Serial.printf("[INMP441] Pins: WS=%d, SCK=%d, SD=%d, L/R=GND (Left)\n", I2S_WS, I2S_SCK, I2S_SD);
     Serial.printf("[INMP441] Format: %d Hz, 32-bit, RIGHT_LEFT, DMA=%dx%d\n", SAMPLE_RATE, 8, BUFFER_SAMPLES);
+
+#ifdef CYNEXIS_HEAP_RING
+    if (!g_cap_alloc_attempted) {
+        g_cap_alloc_attempted = true;
+        uint32_t pre_int = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        uint32_t pre_blk = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        size_t ring_bytes = (size_t)INMP441_CAPTURE_RING_FRAMES * INMP441_CAPTURE_FRAME_SAMPLES * sizeof(int16_t);
+        size_t ts_bytes   = (size_t)INMP441_CAPTURE_RING_FRAMES * sizeof(uint32_t);
+        Serial.printf("[INMP441 RING] PRE_ALLOC int=%lu largest=%lu req=%u\n",
+                      (unsigned long)pre_int, (unsigned long)pre_blk, (unsigned)(ring_bytes + ts_bytes));
+        g_cap_ring = (int16_t (*)[INMP441_CAPTURE_FRAME_SAMPLES])heap_caps_malloc(ring_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        g_cap_frame_ts = (uint32_t *)heap_caps_malloc(ts_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (!g_cap_ring || !g_cap_frame_ts) {
+            if (g_cap_ring) { heap_caps_free(g_cap_ring); g_cap_ring = nullptr; }
+            if (g_cap_frame_ts) { heap_caps_free(g_cap_frame_ts); g_cap_frame_ts = nullptr; }
+            g_cap_ring_ready = false;
+            g_i2s_ready = false;
+            g_capture_active = false;
+            Serial.println("[INMP441 RING] ERROR: Heap allocation failed; microphone capture disabled");
+            return;
+        }
+        g_cap_ring_ready = true;
+        uint32_t post_int = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        Serial.printf("[INMP441 RING] POST_ALLOC frames=%d bytes=%u int=%lu\n",
+                      INMP441_CAPTURE_RING_FRAMES, (unsigned)(ring_bytes + ts_bytes), (unsigned long)post_int);
+    }
+    if (!g_cap_ring_ready) {
+        g_i2s_ready = false;
+        g_capture_active = false;
+        return;
+    }
+#endif
 
     i2s_config_t i2s_config = {
         .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX),
@@ -244,6 +289,12 @@ static inline int16_t pcm24_to_16(int32_t sample24) {
 }
 
 static void capture_push_frame(const int16_t *frame) {
+#ifdef CYNEXIS_HEAP_RING
+    if (!g_cap_ring_ready || !g_cap_ring || !g_cap_frame_ts) {
+        g_cap_overflow_abort = true;
+        return;
+    }
+#endif
     if (g_cap_queued >= INMP441_CAPTURE_RING_FRAMES) {
         g_cap_overflows++;
         g_cum_overflows++;
@@ -293,6 +344,11 @@ uint32_t inmp441_capture_available_frames() {
 }
 
 bool inmp441_capture_read_frame(int16_t *out_pcm, size_t max_samples) {
+#ifdef CYNEXIS_HEAP_RING
+    if (!g_cap_ring_ready || !g_cap_ring) {
+        return false;
+    }
+#endif
     if (out_pcm == nullptr || max_samples < INMP441_CAPTURE_FRAME_SAMPLES) {
         return false;
     }
@@ -384,8 +440,10 @@ static void reset_vad_and_capture() {
     g_vad_speech_start_ms   = 0;
     g_vad_hangover_start_ms = 0;
     g_vad_speech_peak       = 0;
-    g_sound_active          = false;
-    g_smoothed_rms          = 0.0f;
+    g_sound_active            = false;
+    g_smoothed_rms            = 0.0f;
+    g_stt_fin_deadline_active = false;
+    g_stt_fin_start_ms        = 0;
     inmp441_capture_reset();
 }
 
@@ -429,10 +487,40 @@ bool inmp441_is_processing() {
     return g_stt_pending_end || g_stt_awaiting_reply || (g_tx_sm.state == TX_END_PENDING);
 }
 
+static uint32_t stt_effective_no_progress_timeout_ms() {
+#ifdef CYNEXIS_STATE_AWARE_TIMEOUT
+    // Explicit transport/VAD finalization state (never MIC ON/OFF user preference):
+    // longer timeout applies only after speech capture has ended and no new PCM frames are expected.
+    if (!inmp441_vad_is_speech() &&
+        (g_stt_pending_end || g_tx_sm.state == TX_END_PENDING || g_stt_utt_active)) {
+        return STT_TX_POST_SPEECH_TIMEOUT_MS;
+    }
+#endif
+    return STT_TX_NO_PROGRESS_TIMEOUT_MS;
+}
+
 static void invalidate_stt_connection(const char *reason) {
 #ifdef CYNEXIS_TCP_DIAG
+    uint32_t close_now = millis();
+    bool tx_active = (g_tx_sm.state == TX_AUDIO_PENDING || g_tx_sm.state == TX_END_PENDING || g_tx_sm.state == TX_FAILED);
     uint16_t pend_b = (g_tx_sm.pkt_len > g_tx_sm.pkt_sent) ? (uint16_t)(g_tx_sm.pkt_len - g_tx_sm.pkt_sent) : 0;
-    tcp_diag_on_close(g_stt_client.fd(), reason, g_cap_queued, pend_b);
+    uint32_t no_prog = (tx_active || pend_b > 0) ? (uint32_t)(close_now - g_tx_sm.last_progress_ms) : 0;
+    uint32_t pkt_age = (tx_active || pend_b > 0) ? (uint32_t)(close_now - g_tx_sm.packet_start_ms) : 0;
+    uint32_t fin_age = g_stt_fin_deadline_active ? (uint32_t)(close_now - g_stt_fin_start_ms) : 0;
+    uint32_t to_ms = stt_effective_no_progress_timeout_ms();
+    tcp_diag_on_close(
+        g_stt_client.fd(),
+        reason,
+        g_cap_queued,
+        pend_b,
+        no_prog,
+        to_ms,
+        pkt_age,
+        g_tx_sm.pkt_type,
+        g_capture_active,
+        fin_age,
+        (uint8_t)g_vad_state
+    );
     tcp_diag_i2s_frames_discarded(g_cap_queued);
 #endif
     g_stt_client.stop(); // Unconditionally release socket (even if half-closed/errored)
@@ -444,12 +532,14 @@ static void invalidate_stt_connection(const char *reason) {
     g_cum_discarded_frames += g_cap_queued;
     g_stt_dropped_frames   += g_cap_queued;
     stt_tx_sm_reset(&g_tx_sm);
-    g_cap_overflow_abort = false;
-    g_backend_available  = false;
-    g_capture_active     = false;
-    g_stt_utt_active     = false;
-    g_stt_pending_end    = false;
-    g_stt_awaiting_reply = false;
+    g_cap_overflow_abort      = false;
+    g_backend_available       = false;
+    g_capture_active          = false;
+    g_stt_utt_active          = false;
+    g_stt_pending_end         = false;
+    g_stt_fin_deadline_active = false;
+    g_stt_fin_start_ms        = 0;
+    g_stt_awaiting_reply      = false;
     g_stt_reply_len      = 0;
     g_stt_session_id++;
     reset_vad_and_capture();
@@ -534,9 +624,11 @@ static bool stt_step_tx_and_handle(uint32_t now) {
 #ifdef CYNEXIS_TCP_DIAG
     uint8_t prev_tx_state = (uint8_t)g_tx_sm.state;
 #endif
-    SttTxStepResult res = stt_tx_sm_step(
+    uint32_t no_prog_limit_ms = stt_effective_no_progress_timeout_ms();
+    SttTxStepResult res = stt_tx_sm_step_with_timeout(
         &g_tx_sm,
         millis(),
+        no_prog_limit_ms,
         lwip_nonblock_send_cb,
         stt_millis_cb,
         nullptr,
@@ -551,12 +643,13 @@ static bool stt_step_tx_and_handle(uint32_t now) {
     if (res == TX_STEP_PENDING) {
         return false; // Keep packet; yield immediately to I2S & LVGL
     }
-    if (res == TX_STEP_STALLED || res == TX_STEP_FATAL) {
+    if (res == TX_STEP_STALLED || res == TX_STEP_PKT_DEADLINE || res == TX_STEP_FATAL) {
         g_cum_tx_fail++;
         g_cum_cancelled_utts++;
-        const char *why = (res == TX_STEP_STALLED) ? "tx stall timeout" : "tx fatal socket error";
+        const char *why = (res == TX_STEP_STALLED) ? "tx no progress timeout" :
+                          (res == TX_STEP_PKT_DEADLINE) ? "tx packet deadline" : "tx fatal socket error";
         invalidate_stt_connection(why);
-        assistant_conv_notify_error(res == TX_STEP_STALLED ? "Audio TX stalled" : "Audio TX error");
+        assistant_conv_notify_error(res == TX_STEP_FATAL ? "Audio TX error" : "Audio TX stalled");
         assistant_conv_notify_local_cancel();
         return false;
     }
@@ -567,7 +660,9 @@ static bool stt_step_tx_and_handle(uint32_t now) {
             tcp_diag_on_frame_accepted(completed_frames);
 #endif
         } else if (completed_type == STT_PKT_END) {
-            g_stt_awaiting_reply = true;
+            g_stt_fin_deadline_active = false;
+            g_stt_fin_start_ms        = 0;
+            g_stt_awaiting_reply      = true;
             g_stt_reply_start_ms = millis(); // Fresh monotonic timestamp after END completes
             g_stt_reply_len = 0;
             // Pause active capture during PROCESSING only after END is fully transmitted
@@ -587,6 +682,17 @@ static void stt_drain_and_stream(uint32_t now) {
         g_cum_cancelled_utts++;
         invalidate_stt_connection("ring buffer full");
         assistant_conv_notify_error("Audio buffer full");
+        assistant_conv_notify_local_cancel();
+        return;
+    }
+
+    // 0b. Whole-finalization bounded deadline (from genuine SPEECH_END through END completion)
+    if (g_stt_fin_deadline_active && (g_stt_utt_active || g_stt_pending_end || g_tx_sm.state != TX_IDLE) &&
+        (uint32_t)(millis() - g_stt_fin_start_ms) >= STT_TX_FINALIZATION_DEADLINE_MS) {
+        g_cum_tx_fail++;
+        g_cum_cancelled_utts++;
+        invalidate_stt_connection("tx finalization deadline");
+        assistant_conv_notify_error("Audio TX stalled");
         assistant_conv_notify_local_cancel();
         return;
     }
@@ -732,8 +838,10 @@ static void process_vad_frame(uint32_t now) {
                               (unsigned long)g_stt_dropped_frames,
                               (unsigned long)g_cap_overflows,
                               (unsigned long)g_cap_underflows);
-                g_stt_pending_end = true;
-                g_vad_state = Inmp441VadState::IDLE;
+                g_stt_pending_end         = true;
+                g_stt_fin_deadline_active = true;
+                g_stt_fin_start_ms        = now;
+                g_vad_state               = Inmp441VadState::IDLE;
                 g_vad_onset_count = 0;
                 g_vad_speech_peak = 0;
             }
@@ -853,10 +961,36 @@ static void update_mic_lifecycle(uint32_t now) {
     }
 }
 
+static void service_tcp_diag_tick() {
+#ifdef CYNEXIS_TCP_DIAG
+    // Sample diag_now AFTER stt_drain_and_stream() so it never precedes last_progress_ms/packet_start_ms
+    // updated inside stt_tx_sm_step() during the same loop iteration.
+    uint32_t diag_now = millis();
+    bool tx_active = (g_tx_sm.state == TX_AUDIO_PENDING || g_tx_sm.state == TX_END_PENDING || g_tx_sm.state == TX_FAILED);
+    uint16_t pend_b = (g_tx_sm.pkt_len > g_tx_sm.pkt_sent) ? (uint16_t)(g_tx_sm.pkt_len - g_tx_sm.pkt_sent) : 0;
+    uint32_t pend_age = (tx_active && pend_b > 0) ? (uint32_t)(diag_now - g_tx_sm.packet_start_ms) : 0;
+    uint32_t no_prog = (tx_active && pend_b > 0) ? (uint32_t)(diag_now - g_tx_sm.last_progress_ms) : 0;
+    uint32_t fin_age = g_stt_fin_deadline_active ? (uint32_t)(diag_now - g_stt_fin_start_ms) : 0;
+    tcp_diag_on_tick(
+        diag_now,
+        g_cap_queued,
+        g_cap_high_water,
+        pend_b,
+        pend_age,
+        no_prog,
+        g_capture_active,
+        stt_effective_no_progress_timeout_ms(),
+        g_tx_sm.pkt_type,
+        fin_age,
+        (uint8_t)g_vad_state
+    );
+#endif
+}
+
 void inmp441_test_loop() {
     static int32_t samples_buffer[BUFFER_SAMPLES];
     uint32_t now = millis();
-    if (g_prev_loop_ms != 0) {
+    if (g_prev_loop_valid) {
         uint32_t loop_dt = now - g_prev_loop_ms;
         if (loop_dt > g_diag_max_loop_ms) {
             g_diag_max_loop_ms = loop_dt;
@@ -868,6 +1002,7 @@ void inmp441_test_loop() {
 #endif
     }
     g_prev_loop_ms = now;
+    g_prev_loop_valid = true;
 #if defined(CYNEXIS_TCP_DIAG) && defined(CYNEXIS_I2S_OVF_DIAG) && (CYNEXIS_I2S_OVF_DIAG == 1)
     if (g_i2s_evt_q != nullptr) {
         i2s_event_t evt;
@@ -881,6 +1016,7 @@ void inmp441_test_loop() {
 
     if (!g_i2s_ready) {
         g_capture_active = false;
+        service_tcp_diag_tick();
         return;
     }
 
@@ -895,6 +1031,7 @@ void inmp441_test_loop() {
             }
         }
         stt_poll_reply(now);
+        service_tcp_diag_tick();
         return;
     }
 
@@ -1014,16 +1151,14 @@ void inmp441_test_loop() {
 
     // Phase 5: Continuously drain capture ring buffer & stream to PC STT receiver
     stt_drain_and_stream(now);
+    service_tcp_diag_tick();
+
+    // Report approximately every 500 ms (skip if incremental TCP_DIAG line/snapshot is mid-TX)
 #ifdef CYNEXIS_TCP_DIAG
-    {
-        uint16_t pend_b = (g_tx_sm.pkt_len > g_tx_sm.pkt_sent) ? (uint16_t)(g_tx_sm.pkt_len - g_tx_sm.pkt_sent) : 0;
-        uint32_t pend_age = (g_tx_sm.packet_start_ms > 0 && pend_b > 0) ? (uint32_t)(now - g_tx_sm.packet_start_ms) : 0;
-        uint32_t no_prog = (g_tx_sm.last_progress_ms > 0 && pend_b > 0) ? (uint32_t)(now - g_tx_sm.last_progress_ms) : 0;
-        tcp_diag_on_tick(now, g_cap_queued, g_cap_high_water, pend_b, pend_age, no_prog, g_capture_active);
+    if (tcp_diag_is_tx_busy()) {
+        return;
     }
 #endif
-
-    // Report approximately every 500 ms
     uint32_t elapsed_ms = now - g_last_report_ms;
     if (elapsed_ms < REPORT_INTERVAL_MS) {
         return;
@@ -1124,7 +1259,11 @@ void inmp441_test_loop() {
                   (unsigned long)g_cap_underflows,
                   g_stt_client.connected() ? 1 : 0);
     uint32_t ts_now = millis();
+#ifdef CYNEXIS_HEAP_RING
+    uint32_t frame_ts = g_cap_frame_ts ? g_cap_frame_ts[g_cap_tail] : 0;
+#else
     uint32_t frame_ts = g_cap_frame_ts[g_cap_tail];
+#endif
     uint32_t oldest_age_ms = (g_cap_queued > 0 && (int32_t)(ts_now - frame_ts) >= 0) ? (uint32_t)(ts_now - frame_ts) : 0;
     uint16_t pending_bytes = (g_tx_sm.pkt_len > g_tx_sm.pkt_sent) ? (uint16_t)(g_tx_sm.pkt_len - g_tx_sm.pkt_sent) : 0;
     Serial.printf("[NET DIAG] max_loop_ms=%lu max_send_ms=%lu eagain=%lu partial=%lu pending_b=%u ring_hwm=%lu age_ms=%lu max_stall_ms=%lu tx_fail=%lu utt_cancel=%lu pkt_cancel=%lu pkt_cf=%lu ovf_cancel=%lu cum_ovf=%lu rej_f=%lu cum_disc=%lu disc_f=%lu drop=%lu reconn=%lu heap=%lu min_heap=%lu\n",
