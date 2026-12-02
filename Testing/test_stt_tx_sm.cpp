@@ -145,14 +145,43 @@ int main() {
         assert(ctx.send_calls == calls_before); // Did not call send_fn after expiry
     }
 
-    // 9 & 10. Exact 5000 ms packet deadline & expired packet with writable socket
+    // 9. Expired no-progress timeout with a writable socket (1501 ms without progress -> STALLED, 0 sends)
     {
         SttTxSm sm;
         SttTxStats st = {0, 0, 0, 0};
         MockNetCtx ctx = {0, 0, 0, 0, 0, false, 0, 0, {}};
         stt_tx_sm_reset(&sm);
         assert(stt_tx_sm_queue_audio(&sm, 0x01, pcm, 1, 0));
-        ctx.now_ms = 5001; // Writable socket, but packet already expired
+        ctx.now_ms = 1501; // Writable socket, no-progress expired
+        assert(stt_tx_sm_step(&sm, 1501, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_STALLED);
+        assert(ctx.send_calls == 0);
+    }
+
+    // 10. Expired absolute packet deadline despite intermediate positive progress (no_prog=1001 < 1500)
+    {
+        SttTxSm sm;
+        SttTxStats st = {0, 0, 0, 0};
+        MockNetCtx ctx = {0, 0, 0, 100, 0, false, 0, 0, {}};
+        stt_tx_sm_reset(&sm);
+        assert(stt_tx_sm_queue_audio(&sm, 0x01, pcm, 2, 0));
+        for (uint32_t t = 1000; t <= 4000; t += 1000) {
+            ctx.now_ms = t;
+            assert(stt_tx_sm_step(&sm, t, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_PENDING);
+        }
+        ctx.now_ms = 5001;
+        int calls_before = ctx.send_calls;
+        assert(stt_tx_sm_step(&sm, 5001, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_PKT_DEADLINE);
+        assert(ctx.send_calls == calls_before);
+    }
+
+    // 10b. Simultaneous-deadline precedence: no-progress (5001 >= 1500) is checked before packet deadline (5001 >= 5000)
+    {
+        SttTxSm sm;
+        SttTxStats st = {0, 0, 0, 0};
+        MockNetCtx ctx = {0, 0, 0, 0, 0, false, 0, 0, {}};
+        stt_tx_sm_reset(&sm);
+        assert(stt_tx_sm_queue_audio(&sm, 0x01, pcm, 1, 0));
+        ctx.now_ms = 5001;
         assert(stt_tx_sm_step(&sm, 5001, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_STALLED);
         assert(ctx.send_calls == 0);
     }
@@ -229,11 +258,95 @@ int main() {
         }
         ctx.now_ms = 5000;
         int calls_before = ctx.send_calls;
-        assert(stt_tx_sm_step(&sm, 5000, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_STALLED);
+        assert(stt_tx_sm_step(&sm, 5000, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_PKT_DEADLINE);
         assert(ctx.send_calls == calls_before);
     }
 
-    std::printf("ALL_16_CPP_STT_TX_SM_TESTS_PASSED=1\n");
+    // 17. Candidate C active-capture 1800 ms boundary (1799 -> PENDING, 1800 -> STALLED)
+    {
+        SttTxSm sm;
+        SttTxStats st = {0, 0, 0, 0};
+        MockNetCtx ctx = {0, -1, EAGAIN, 0, 0, false, 0, 0, {}};
+        stt_tx_sm_reset(&sm);
+        assert(stt_tx_sm_queue_audio(&sm, 0x01, pcm, 1, 0));
+        ctx.now_ms = 1799;
+        assert(stt_tx_sm_step_with_timeout(&sm, 1799, 1800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_PENDING);
+        ctx.now_ms = 1800;
+        int calls_before = ctx.send_calls;
+        assert(stt_tx_sm_step_with_timeout(&sm, 1800, 1800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_STALLED);
+        assert(ctx.send_calls == calls_before);
+    }
+
+    // 18. Candidate C post-speech / END 2800 ms boundary + 2500 ms stall recovery
+    {
+        SttTxSm sm;
+        SttTxStats st = {0, 0, 0, 0};
+        MockNetCtx ctx = {0, -1, EAGAIN, 0, 0, false, 0, 0, {}};
+        stt_tx_sm_reset(&sm);
+        assert(stt_tx_sm_queue_audio(&sm, 0x01, pcm, 2, 0));
+        ctx.now_ms = 2500;
+        assert(stt_tx_sm_step_with_timeout(&sm, 2500, 2800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_PENDING);
+        ctx.next_ret = 0; // socket writable again at 2510 ms
+        ctx.now_ms = 2510;
+        assert(stt_tx_sm_step_with_timeout(&sm, 2510, 2800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_COMPLETED);
+
+        // Exact 2799 -> PENDING, 2800 -> STALLED
+        stt_tx_sm_reset(&sm);
+        ctx.next_ret = -1;
+        ctx.now_ms = 0;
+        assert(stt_tx_sm_queue_end(&sm, 0x02, 0));
+        ctx.now_ms = 2799;
+        assert(stt_tx_sm_step_with_timeout(&sm, 2799, 2800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_PENDING);
+        ctx.now_ms = 2800;
+        assert(stt_tx_sm_step_with_timeout(&sm, 2800, 2800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_STALLED);
+    }
+
+    // 19. Candidate C 2800 ms rollover across uint32_t wraparound (0xFFFFFE00 -> 0x000008EF)
+    {
+        SttTxSm sm;
+        SttTxStats st = {0, 0, 0, 0};
+        MockNetCtx ctx = {0xFFFFFE00u, -1, EAGAIN, 0, 0, false, 0, 0, {}};
+        stt_tx_sm_reset(&sm);
+        assert(stt_tx_sm_queue_audio(&sm, 0x01, pcm, 1, ctx.now_ms));
+        ctx.now_ms = 0x000008EFu; // +2799 ms
+        assert(stt_tx_sm_step_with_timeout(&sm, ctx.now_ms, 2800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_PENDING);
+        ctx.now_ms = 0x000008F0u; // +2800 ms
+        assert(stt_tx_sm_step_with_timeout(&sm, ctx.now_ms, 2800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_STALLED);
+    }
+
+    // 20. Exact zero timestamp (0x00000000) during uint32_t rollover
+    {
+        SttTxSm sm;
+        SttTxStats st = {0, 0, 0, 0};
+        MockNetCtx ctx = {0xFFFFFFFFu, -1, EAGAIN, 0, 0, false, 0, 0, {}};
+        stt_tx_sm_reset(&sm);
+        assert(stt_tx_sm_queue_audio(&sm, 0x01, pcm, 1, ctx.now_ms));
+        ctx.now_ms = 0x00000000u; // Exact zero rollover tick (+1 ms)
+        assert(stt_tx_sm_step_with_timeout(&sm, ctx.now_ms, 2800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_PENDING);
+        ctx.now_ms = 0x00000AEFu; // +2800 ms from 0xFFFFFFFF -> STALLED
+        assert(stt_tx_sm_step_with_timeout(&sm, ctx.now_ms, 2800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_STALLED);
+    }
+
+    // 21. Exact 4999 ms vs 5000 ms absolute packet deadline boundary (with positive progress)
+    {
+        SttTxSm sm;
+        SttTxStats st = {0, 0, 0, 0};
+        MockNetCtx ctx = {0, 0, 0, 100, 0, false, 0, 0, {}};
+        stt_tx_sm_reset(&sm);
+        assert(stt_tx_sm_queue_audio(&sm, 0x01, pcm, 2, 0));
+        for (uint32_t t = 1000; t <= 4000; t += 1000) {
+            ctx.now_ms = t;
+            assert(stt_tx_sm_step_with_timeout(&sm, t, 2800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_PENDING);
+        }
+        ctx.now_ms = 4999;
+        assert(stt_tx_sm_step_with_timeout(&sm, 4999, 2800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_PENDING);
+        ctx.now_ms = 5000;
+        int calls_before = ctx.send_calls;
+        assert(stt_tx_sm_step_with_timeout(&sm, 5000, 2800, mock_send, mock_millis, &ctx, &st, nullptr, nullptr) == TX_STEP_PKT_DEADLINE);
+        assert(ctx.send_calls == calls_before);
+    }
+
+    std::printf("ALL_21_CPP_STT_TX_SM_TESTS_PASSED=1\n");
     return 0;
 }
 

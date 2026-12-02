@@ -53,9 +53,10 @@ bool stt_tx_sm_queue_end(SttTxSm *sm, uint8_t pkt_type, uint32_t now_ms) {
     return true;
 }
 
-SttTxStepResult stt_tx_sm_step(
+SttTxStepResult stt_tx_sm_step_with_timeout(
     SttTxSm *sm,
     uint32_t now_ms,
+    uint32_t no_progress_timeout_ms,
     SttTxSendFn send_fn,
     SttTxMillisFn millis_fn,
     void *ctx,
@@ -70,6 +71,9 @@ SttTxStepResult stt_tx_sm_step(
         sm->state = TX_FAILED;
         return TX_STEP_FATAL;
     }
+    if (no_progress_timeout_ms == 0) {
+        no_progress_timeout_ms = STT_TX_NO_PROGRESS_TIMEOUT_MS;
+    }
 
     uint32_t t0 = millis_fn ? millis_fn(ctx) : now_ms;
     // Enforce no-progress and absolute packet deadlines BEFORE calling send_fn
@@ -77,10 +81,13 @@ SttTxStepResult stt_tx_sm_step(
     if (stats && pre_no_prog > stats->max_no_progress_ms) {
         stats->max_no_progress_ms = pre_no_prog;
     }
-    if (pre_no_prog >= STT_TX_NO_PROGRESS_TIMEOUT_MS ||
-        (uint32_t)(t0 - sm->packet_start_ms) >= STT_TX_PACKET_DEADLINE_MS) {
+    if (pre_no_prog >= no_progress_timeout_ms) {
         sm->state = TX_FAILED;
         return TX_STEP_STALLED;
+    }
+    if ((uint32_t)(t0 - sm->packet_start_ms) >= STT_TX_PACKET_DEADLINE_MS) {
+        sm->state = TX_FAILED;
+        return TX_STEP_PKT_DEADLINE;
     }
 
     int err = 0;
@@ -108,7 +115,7 @@ SttTxStepResult stt_tx_sm_step(
         }
         if ((uint32_t)(t1 - sm->packet_start_ms) >= STT_TX_PACKET_DEADLINE_MS) {
             sm->state = TX_FAILED;
-            return TX_STEP_STALLED;
+            return TX_STEP_PKT_DEADLINE;
         }
         return TX_STEP_PENDING;
     }
@@ -121,15 +128,41 @@ SttTxStepResult stt_tx_sm_step(
         if (stats && no_prog > stats->max_no_progress_ms) {
             stats->max_no_progress_ms = no_prog;
         }
-        if (no_prog >= STT_TX_NO_PROGRESS_TIMEOUT_MS ||
-            (uint32_t)(t1 - sm->packet_start_ms) >= STT_TX_PACKET_DEADLINE_MS) {
+        if (no_prog >= no_progress_timeout_ms) {
             sm->state = TX_FAILED;
             return TX_STEP_STALLED;
+        }
+        if ((uint32_t)(t1 - sm->packet_start_ms) >= STT_TX_PACKET_DEADLINE_MS) {
+            sm->state = TX_FAILED;
+            return TX_STEP_PKT_DEADLINE;
         }
         return TX_STEP_PENDING;
     }
 
     sm->state = TX_FAILED;
     return TX_STEP_FATAL;
+}
+
+SttTxStepResult stt_tx_sm_step(
+    SttTxSm *sm,
+    uint32_t now_ms,
+    SttTxSendFn send_fn,
+    SttTxMillisFn millis_fn,
+    void *ctx,
+    SttTxStats *stats,
+    uint8_t *out_completed_type,
+    uint16_t *out_completed_frames
+) {
+    return stt_tx_sm_step_with_timeout(
+        sm,
+        now_ms,
+        STT_TX_NO_PROGRESS_TIMEOUT_MS,
+        send_fn,
+        millis_fn,
+        ctx,
+        stats,
+        out_completed_type,
+        out_completed_frames
+    );
 }
 

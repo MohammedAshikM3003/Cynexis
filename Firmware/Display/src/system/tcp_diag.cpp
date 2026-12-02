@@ -10,7 +10,7 @@
 #include <stdio.h>
 
 #define TCP_DIAG_SNAP_CAP 16
-#define TCP_DIAG_LINE_MAX 224
+#define TCP_DIAG_LINE_MAX 256
 
 struct TcpDiagSnapshot {
     uint32_t ts_ms;
@@ -19,16 +19,21 @@ struct TcpDiagSnapshot {
     int32_t  sock_fd;
     uint8_t  scr;
     uint8_t  cap_active;
+    uint8_t  pkt_type;
+    uint8_t  vad_state;
     uint16_t ring_occ;
     uint16_t pending_b;
     uint16_t eagain_delta;
     uint32_t last_ok_send_ms;
     uint32_t no_prog_ms;
+    uint32_t timeout_ms;
+    uint32_t pkt_age_ms;
+    uint32_t fin_age_ms;
     uint32_t free_heap;
     uint32_t dma_free;
     int32_t  so_error;
     int32_t  rssi;
-    char     trigger[24];
+    char     trigger[28];
 };
 
 static TcpDiagSnapshot g_snaps[TCP_DIAG_SNAP_CAP];
@@ -37,6 +42,7 @@ static uint8_t  g_snap_count = 0;
 
 // M1: Non-blocking incremental line transmitter + snapshot lock
 static bool     g_dump_active = false;
+static bool     g_dump_end_pending = false;
 static uint8_t  g_dump_start = 0;
 static uint8_t  g_dump_total = 0;
 static uint8_t  g_dump_idx = 0;
@@ -46,6 +52,7 @@ static uint16_t g_tx_len = 0;
 
 static uint32_t g_conn_gen = 0;
 static int32_t  g_sock_fd = -1;
+static bool     g_conn_active = false;
 static uint32_t g_conn_start_ms = 0;
 static uint32_t g_req_id = 0;
 
@@ -142,6 +149,7 @@ void tcp_diag_init() {
 void tcp_diag_on_connect(int sock_fd, uint32_t conn_ms) {
     g_conn_gen++;
     g_sock_fd = sock_fd;
+    g_conn_active = true;
     g_conn_start_ms = millis();
     g_last_ok_send_ms = g_conn_start_ms;
     g_last_ok_send_bytes = 0;
@@ -178,8 +186,20 @@ void tcp_diag_on_connect(int sock_fd, uint32_t conn_ms) {
                   (int)WiFi.RSSI());
 }
 
-void tcp_diag_on_close(int sock_fd, const char *reason, uint32_t ring_occ, uint32_t pending_b) {
-    uint32_t age_ms = (g_conn_start_ms > 0) ? (uint32_t)(millis() - g_conn_start_ms) : 0;
+void tcp_diag_on_close(
+    int sock_fd,
+    const char *reason,
+    uint32_t ring_occ,
+    uint32_t pending_b,
+    uint32_t no_prog_ms,
+    uint32_t timeout_ms,
+    uint32_t pkt_age_ms,
+    uint8_t pkt_type,
+    bool cap_active,
+    uint32_t fin_age_ms,
+    uint8_t vad_state
+) {
+    uint32_t age_ms = g_conn_active ? (uint32_t)(millis() - g_conn_start_ms) : 0;
     int32_t so_err = query_so_error_terminal(sock_fd);
     Serial.printf("[TCP DIAG CLOSE] gen=%lu fd=%d age_ms=%lu reason=%s so_err=%ld eagain=%lu ok_sends=%lu bytes=%lu\n",
                   (unsigned long)g_conn_gen,
@@ -191,11 +211,22 @@ void tcp_diag_on_close(int sock_fd, const char *reason, uint32_t ring_occ, uint3
                   (unsigned long)g_conn_ok_sends,
                   (unsigned long)g_conn_bytes_accepted);
     if (reason && strcmp(reason, "mic disabled") != 0) {
-        const char *trig = (strcmp(reason, "ring buffer full") == 0) ? "RING_OVERFLOW" :
-                           (strcmp(reason, "tx stall timeout") == 0) ? "TX_STALL_TIMEOUT" : "UNEXPECTED_CLOSE";
-        tcp_diag_record_snapshot(trig, ring_occ, pending_b, 0, false);
+        const char *trig = "UNEXPECTED_CLOSE";
+        if (strcmp(reason, "ring buffer full") == 0) {
+            trig = "RING_OVERFLOW";
+        } else if (strcmp(reason, "tx no progress timeout") == 0 || strcmp(reason, "tx stall timeout") == 0) {
+            trig = "TX_NO_PROGRESS_TIMEOUT";
+        } else if (strcmp(reason, "tx packet deadline") == 0) {
+            trig = "TX_PACKET_DEADLINE";
+        } else if (strcmp(reason, "tx finalization deadline") == 0) {
+            trig = "TX_FINALIZATION_DEADLINE";
+        } else if (strcmp(reason, "tx fatal socket error") == 0) {
+            trig = "TX_FATAL_SOCKET_ERROR";
+        }
+        tcp_diag_record_snapshot(trig, ring_occ, pending_b, no_prog_ms, cap_active, timeout_ms, pkt_age_ms, pkt_type, fin_age_ms, vad_state);
         tcp_diag_dump_snapshots();
     }
+    g_conn_active = false;
     g_sock_fd = -1;
 }
 
@@ -262,6 +293,15 @@ static void format_next_snapshot_line() {
         return;
     }
     if (g_dump_idx >= g_dump_total) {
+        if (g_dump_end_pending) {
+            g_dump_end_pending = false;
+            int n = snprintf(g_tx_line, sizeof(g_tx_line), "[TCP DIAG SNAP_END] count=%u\n", (unsigned)g_dump_total);
+            if (n > 0) {
+                g_tx_off = 0;
+                g_tx_len = (n < (int)sizeof(g_tx_line)) ? (uint16_t)n : (uint16_t)(sizeof(g_tx_line) - 1);
+            }
+            return;
+        }
         g_dump_active = false;
         return;
     }
@@ -269,7 +309,7 @@ static void format_next_snapshot_line() {
     int n = snprintf(
         g_tx_line,
         sizeof(g_tx_line),
-        "[TCP DIAG SNAP %u] ts=%lu trig=%s gen=%lu req=%lu fd=%ld scr=%u cap=%u ring=%u pend=%u eag_d=%u ok_ts=%lu noprog=%lu heap=%lu dma=%lu so_err=%ld rssi=%ld\n",
+        "[TCP DIAG SNAP %u] ts=%lu trig=%s gen=%lu req=%lu fd=%ld scr=%u cap=%u vad=%u ptype=%u ring=%u pend=%u eag_d=%u ok_ts=%lu noprog=%lu to=%lu age=%lu fin=%lu heap=%lu dma=%lu so_err=%ld rssi=%ld\n",
         (unsigned)g_dump_idx,
         (unsigned long)s.ts_ms,
         s.trigger,
@@ -278,11 +318,16 @@ static void format_next_snapshot_line() {
         (long)s.sock_fd,
         (unsigned)s.scr,
         (unsigned)s.cap_active,
+        (unsigned)s.vad_state,
+        (unsigned)s.pkt_type,
         (unsigned)s.ring_occ,
         (unsigned)s.pending_b,
         (unsigned)s.eagain_delta,
         (unsigned long)s.last_ok_send_ms,
         (unsigned long)s.no_prog_ms,
+        (unsigned long)s.timeout_ms,
+        (unsigned long)s.pkt_age_ms,
+        (unsigned long)s.fin_age_ms,
         (unsigned long)s.free_heap,
         (unsigned long)s.dma_free,
         (long)s.so_error,
@@ -295,7 +340,23 @@ static void format_next_snapshot_line() {
     g_dump_idx++;
 }
 
-void tcp_diag_on_tick(uint32_t now_ms, uint32_t ring_occ, uint32_t ring_hwm, uint32_t pending_b, uint32_t pending_age_ms, uint32_t no_prog_ms, bool cap_active) {
+bool tcp_diag_is_tx_busy() {
+    return g_dump_active || (g_tx_len > 0);
+}
+
+void tcp_diag_on_tick(
+    uint32_t now_ms,
+    uint32_t ring_occ,
+    uint32_t ring_hwm,
+    uint32_t pending_b,
+    uint32_t pending_age_ms,
+    uint32_t no_prog_ms,
+    bool cap_active,
+    uint32_t timeout_ms,
+    uint8_t pkt_type,
+    uint32_t fin_age_ms,
+    uint8_t vad_state
+) {
     bool wifi_disc_snap = false;
     uint32_t wifi_disc_cnt = 0;
     int32_t wifi_disc_reason = 0;
@@ -308,15 +369,15 @@ void tcp_diag_on_tick(uint32_t now_ms, uint32_t ring_occ, uint32_t ring_hwm, uin
     taskEXIT_CRITICAL(&g_wifi_diag_mux);
 
     if (wifi_disc_snap) {
-        tcp_diag_record_snapshot("WIFI_DISCONNECT", ring_occ, pending_b, no_prog_ms, cap_active);
+        tcp_diag_record_snapshot("WIFI_DISCONNECT", ring_occ, pending_b, no_prog_ms, cap_active, timeout_ms, pending_age_ms, pkt_type, fin_age_ms, vad_state);
     }
     if (!g_no_prog_snapped && no_prog_ms >= 200) {
         g_no_prog_snapped = true;
-        tcp_diag_record_snapshot("NO_PROGRESS_200MS", ring_occ, pending_b, no_prog_ms, cap_active);
+        tcp_diag_record_snapshot("NO_PROGRESS_200MS", ring_occ, pending_b, no_prog_ms, cap_active, timeout_ms, pending_age_ms, pkt_type, fin_age_ms, vad_state);
     }
     if (ring_occ >= 40 && !g_near_full_snapped) {
         g_near_full_snapped = true;
-        tcp_diag_record_snapshot("RING_NEAR_FULL", ring_occ, pending_b, no_prog_ms, cap_active);
+        tcp_diag_record_snapshot("RING_NEAR_FULL", ring_occ, pending_b, no_prog_ms, cap_active, timeout_ms, pending_age_ms, pkt_type, fin_age_ms, vad_state);
     } else if (ring_occ < 20) {
         g_near_full_snapped = false;
     }
@@ -404,7 +465,18 @@ void tcp_diag_i2s_cap_gap(uint32_t gap_ms) {
     if (gap_ms > g_max_cap_active_gap_ms) g_max_cap_active_gap_ms = gap_ms;
 }
 
-void tcp_diag_record_snapshot(const char *trigger, uint32_t ring_occ, uint32_t pending_b, uint32_t no_prog_ms, bool cap_active) {
+void tcp_diag_record_snapshot(
+    const char *trigger,
+    uint32_t ring_occ,
+    uint32_t pending_b,
+    uint32_t no_prog_ms,
+    bool cap_active,
+    uint32_t timeout_ms,
+    uint32_t pkt_age_ms,
+    uint8_t pkt_type,
+    uint32_t fin_age_ms,
+    uint8_t vad_state
+) {
     // Prevent overwriting undrained failure evidence
     if (g_dump_active) {
         return;
@@ -416,12 +488,17 @@ void tcp_diag_record_snapshot(const char *trigger, uint32_t ring_occ, uint32_t p
     s.sock_fd = g_sock_fd;
     s.scr = (uint8_t)ui_get_active_screen();
     s.cap_active = cap_active ? 1 : 0;
+    s.vad_state = vad_state;
+    s.pkt_type = pkt_type;
     s.ring_occ = (uint16_t)ring_occ;
     s.pending_b = (uint16_t)pending_b;
     s.eagain_delta = (uint16_t)(g_conn_eagain - g_snap_base_eagain);
     g_snap_base_eagain = g_conn_eagain;
     s.last_ok_send_ms = g_last_ok_send_ms;
     s.no_prog_ms = no_prog_ms;
+    s.timeout_ms = timeout_ms;
+    s.pkt_age_ms = pkt_age_ms;
+    s.fin_age_ms = fin_age_ms;
     s.free_heap = ESP.getFreeHeap();
     s.dma_free = heap_caps_get_free_size(MALLOC_CAP_DMA);
     s.so_error = -1;
@@ -441,6 +518,7 @@ void tcp_diag_dump_snapshots() {
     g_dump_total = g_snap_count;
     g_dump_idx = 0;
     g_dump_active = (g_dump_total > 0);
+    g_dump_end_pending = g_dump_active;
 }
 
 #endif // CYNEXIS_TCP_DIAG
