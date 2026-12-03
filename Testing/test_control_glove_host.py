@@ -19,14 +19,13 @@ class GloveControllerHarness:
     MAX_ALERTS = 8
     STALE_MS = 2000
 
-    GEST_OPEN_HAND = 0x00
+    GEST_NONE = 0x00
     GEST_FIST = 0x01
-    GEST_POINT_INDEX = 0x02
-    GEST_PEACE = 0x03
-    GEST_ROCK = 0x04
+    GEST_OPEN_HAND = 0x02
+    GEST_POINT_UP = 0x03
+    GEST_POINT_DOWN = 0x04
     GEST_THUMBS_UP = 0x05
-    GEST_PINCH = 0x06
-    GEST_NONE = 0xFF
+    GEST_EMERGENCY_STOP = 0xFF
 
     SEV_RANK = {"CRITICAL": 3, "WARN": 2, "INFO": 1}
 
@@ -38,7 +37,7 @@ class GloveControllerHarness:
         self.simulated = sim_enabled
         self.state = "IDLE" if sim_enabled else "OFFLINE"
         self.target = "ROVER"
-        self.gesture_id = self.GEST_FIST if sim_enabled else self.GEST_NONE
+        self.gesture_id = self.GEST_NONE
         self.rover_dir = "STOP"
         self.flex_pct = [5, 5, 5, 5, 5] if sim_enabled else [0, 0, 0, 0, 0]
         self.pitch_deg = 0.0
@@ -49,6 +48,7 @@ class GloveControllerHarness:
         self.flex_ok = sim_enabled
         self.software_stop_latched = False
         self.neutral_required = False
+        self.control_inhibited = False
         self.calib_stage = "NONE"
         self.calib_progress_pct = 0
         self.last_rx_ms = 0
@@ -56,11 +56,31 @@ class GloveControllerHarness:
         self.fault_reason = ""
         self.alerts = []
 
+    def _is_supported(self) -> bool:
+        return self.gesture_id in (
+            self.GEST_NONE, self.GEST_FIST, self.GEST_OPEN_HAND,
+            self.GEST_POINT_UP, self.GEST_POINT_DOWN, self.GEST_THUMBS_UP,
+            self.GEST_EMERGENCY_STOP,
+        )
+
     def _is_neutral(self) -> bool:
+        if self.gesture_id == self.GEST_EMERGENCY_STOP or not self._is_supported():
+            return False
+        if self.rover_dir != "STOP":
+            return False
         if self.target == "ROVER":
-            return self.gesture_id == self.GEST_FIST or self.rover_dir == "STOP"
-        # Critical rule: OPEN_HAND is NOT neutral in ARM mode
-        return self.gesture_id == self.GEST_FIST
+            return True
+        # Neither FIST (gripper close) nor OPEN_HAND (gripper open) is neutral in ARM mode
+        return self.gesture_id == self.GEST_NONE
+
+    def _recompute_inhibition(self):
+        self.control_inhibited = (
+            self.software_stop_latched or
+            not self.glove_connected or
+            not self._is_supported() or
+            self.state != "ACTIVE" or
+            self.neutral_required
+        )
 
     def _upsert_alert(self, severity: str, atype: str, title: str, detail: str):
         for a in self.alerts:
@@ -252,8 +272,8 @@ class GloveControllerHarness:
             (self.GEST_OPEN_HAND, "BACKWARD", [8, 6, 7, 6, 5], -26.0, -1.0, 84),
             (self.GEST_OPEN_HAND, "LEFT", [6, 5, 6, 5, 6], 2.0, -29.0, 83),
             (self.GEST_OPEN_HAND, "RIGHT", [5, 6, 5, 6, 5], 1.0, 30.0, 82),
-            (self.GEST_POINT_INDEX, "STOP", [80, 10, 82, 84, 83], 3.0, 2.0, 81),
-            (self.GEST_PEACE, "STOP", [78, 8, 10, 85, 86], -2.0, 4.0, 80),
+            (self.GEST_POINT_UP, "STOP", [80, 10, 82, 84, 83], 3.0, 2.0, 81),
+            (self.GEST_POINT_DOWN, "STOP", [78, 8, 10, 85, 86], -2.0, 4.0, 80),
             (self.GEST_THUMBS_UP, "STOP", [10, 82, 84, 85, 84], 0.0, 0.0, 79),
         ]
         g, d, fl, p, r, b = fixtures[self.sim_step % len(fixtures)]
@@ -297,10 +317,12 @@ class TestControlGloveExecutableBehavior(unittest.TestCase):
         self.assertFalse(c.activate())
         self.assertTrue(c.neutral_required)
 
-    def test_06_fist_is_neutral_in_arm_mode(self):
+    def test_06_fist_is_not_neutral_and_none_is_neutral_in_arm_mode(self):
         c = GloveControllerHarness(sim_enabled=True)
         c.select_target("ARM")
         c.set_telemetry(c.GEST_FIST, "STOP", [85, 85, 85, 85, 85], 0.0, 0.0, 80, 100)
+        self.assertFalse(c.activate())
+        c.set_telemetry(c.GEST_NONE, "STOP", [5, 5, 5, 5, 5], 0.0, 0.0, 80, 110)
         self.assertTrue(c.activate())
         self.assertEqual(c.state, "ACTIVE")
 
@@ -332,7 +354,7 @@ class TestControlGloveExecutableBehavior(unittest.TestCase):
         c.software_stop()
         c.set_telemetry(c.GEST_OPEN_HAND, "FORWARD", [5, 5, 5, 5, 5], 25.0, 0.0, 80, 200)
         self.assertFalse(c.recover_stop())
-        c.set_telemetry(c.GEST_FIST, "STOP", [85, 85, 85, 85, 85], 0.0, 0.0, 80, 250)
+        c.set_telemetry(c.GEST_NONE, "STOP", [5, 5, 5, 5, 5], 0.0, 0.0, 80, 250)
         self.assertTrue(c.recover_stop())
         self.assertEqual(c.state, "IDLE")
 

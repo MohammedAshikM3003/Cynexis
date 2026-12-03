@@ -271,7 +271,7 @@ static void sync_glove_ui() {
             lv_obj_set_style_text_color(lbl_safety_hint, lv_color_hex(0xB91C1C), LV_PART_MAIN);
         } else if (st.neutral_required || !st.neutral_satisfied) {
             lv_label_set_text(lbl_safety_hint,
-                              st.target == GLV_TARGET_ARM ? "SET FIST (NEUTRAL) TO UNLOCK"
+                              st.target == GLV_TARGET_ARM ? "SET NEUTRAL POSE (NO CMD) TO UNLOCK"
                                                           : "HOLD NEUTRAL TO ACTIVATE");
             lv_obj_set_style_text_color(lbl_safety_hint, lv_color_hex(0xD97706), LV_PART_MAIN);
         } else {

@@ -9,10 +9,10 @@
 | Assistant | `SCREEN_ASSISTANT` | `POLICY_LAZY` | Implemented | Compiled | Partial (VA-2.2/VA-4A.6) | `main` (`f70191f`) |
 | Rover | `SCREEN_ROVER` | `POLICY_LAZY` | Mock UI | Compiled | Pending live robot | `main` (`f70191f`) |
 | Arm | `SCREEN_ARM` | `POLICY_LAZY` | Mock UI | Compiled | Pending live robot | `main` (`f70191f`) |
-| Camera | `SCREEN_CAMERA` | `POLICY_LAZY` | Implemented (CAM-1G) | Compiled | Pending | `main` (`f70191f`) |
-| Gallery | `SCREEN_GALLERY` | `POLICY_LAZY` | Implemented (GAL-1/1H) | Compiled | Pending | `main` (`f70191f`) |
-| Demo | `SCREEN_DEMO` | `POLICY_LAZY` | Implemented (DEM-1/1H) | Compiled | Pending | `main` (`f70191f`) |
-| Control Glove | `SCREEN_CONTROL` | `POLICY_LAZY` | Implemented (GLV-1/1H) | Compiled | Pending | `dev/glv-1-control-glove` |
+| Camera | `SCREEN_CAMERA` | `POLICY_LAZY` | Implemented (CAM-1G) | Compiled (`esp32dev_apps_validation_sim`) | Pending | `dev/app-int-1-validation` |
+| Gallery | `SCREEN_GALLERY` | `POLICY_LAZY` | Implemented (GAL-1/1H) | Compiled (`esp32dev_apps_validation_sim`) | Pending | `dev/app-int-1-validation` |
+| Demo | `SCREEN_DEMO` | `POLICY_LAZY` | Implemented (DEM-1/1H) | Compiled (`esp32dev_apps_validation_sim`) | Pending | `dev/app-int-1-validation` |
+| Control Glove | `SCREEN_CONTROL` | `POLICY_LAZY` | Implemented (GLV-1/1H + APP-INT-1 safety fix) | Compiled (`esp32dev_apps_validation_sim`) | Pending | `dev/app-int-1-validation` |
 | Status Glove | `SCREEN_STATUS` | Planned | Designed (SH-2.1) | Not built | Pending | — |
 | Alerts | `SCREEN_ALERTS` | Planned | Pending | — | — | — |
 | Emergency | `SCREEN_EMERGENCY` | Planned | Pending | — | — | — |

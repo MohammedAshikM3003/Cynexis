@@ -62,8 +62,10 @@ static void recompute_inhibition() {
         g_glv.gesture_raw, g_glv.rover_dir, g_glv.target);
 
     bool critical_fault = g_mpu_fault || g_flex_fault || !g_glv.glove_connected;
+    bool invalid_gest = !glove_controller_is_gesture_supported(g_glv.gesture_raw);
     g_glv.control_inhibited = (g_glv.stop_latched ||
                                critical_fault ||
+                               invalid_gest ||
                                g_glv.state != GLV_ACTIVE ||
                                g_glv.neutral_required);
 }
@@ -462,11 +464,15 @@ bool glove_controller_is_neutral(uint8_t gesture_raw, GloveRoverDir dir, GloveTa
     if (gesture_raw == GLV_GEST_EMERGENCY_STOP || !glove_controller_is_gesture_supported(gesture_raw)) {
         return false;
     }
-    if (target == GLV_TARGET_ROVER) {
-        // In DRIVE_MODE, only tilt (dir != NONE) drives motors
-        return (dir == GLV_DIR_NONE);
+    if (dir != GLV_DIR_NONE) {
+        return false;
     }
-    // In ARM_MODE, OPEN_HAND opens gripper (180), FIST closes (20), POINT_UP/DOWN move elbow
+    if (target == GLV_TARGET_ROVER) {
+        // In DRIVE_MODE, no tilt (dir == NONE) means no motor drive command
+        return true;
+    }
+    // In ARM_MODE, FIST closes gripper (20), OPEN_HAND opens gripper (180),
+    // POINT_UP/POINT_DOWN move elbow; only GLV_GEST_NONE (0x00) is neutral.
     return (gesture_raw == GLV_GEST_NONE);
 }
 
