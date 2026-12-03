@@ -5,6 +5,7 @@
 #include "ui_apps.h"
 #include "ui_assistant.h"
 #include "ui_camera.h"
+#include "ui_demo.h"
 #include "ui_gallery.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -19,6 +20,7 @@ static lv_obj_t *screen_arm = NULL;
 static lv_obj_t *screen_apps = NULL;
 static lv_obj_t *screen_assistant = NULL;
 static lv_obj_t *screen_camera = NULL;
+static lv_obj_t *screen_demo = NULL;
 static lv_obj_t *screen_gallery = NULL;
 
 // Lifecycle manager state
@@ -54,6 +56,7 @@ static const ScreenLifecycleEntry k_screen_table[] = {
     { SCREEN_APPS,      "APPS",      POLICY_LAZY, &screen_apps,      ui_apps_create,      ui_apps_destroy },
     { SCREEN_ASSISTANT, "ASSISTANT", POLICY_LAZY, &screen_assistant, ui_assistant_create, ui_assistant_destroy },
     { SCREEN_CAMERA,    "CAMERA",    POLICY_LAZY, &screen_camera,    ui_camera_create,    ui_camera_destroy },
+    { SCREEN_DEMO,      "DEMO",      POLICY_LAZY, &screen_demo,      ui_demo_create,      ui_demo_destroy },
     { SCREEN_GALLERY,   "GALLERY",   POLICY_LAZY, &screen_gallery,   ui_gallery_create,   ui_gallery_destroy },
     { SCREEN_ROVER,     "ROVER",     POLICY_LAZY, &screen_rover,     ui_rover_create,     ui_rover_destroy },
     { SCREEN_ARM,       "ARM",       POLICY_LAZY, &screen_arm,       ui_arm_create,       ui_arm_destroy },
