@@ -21,6 +21,7 @@
 #include "assets/pause_icon.h"
 #include "assets/play_icon.h"
 #include "assets/rover_icon.h"
+#include "assets/status_glove_icon.h"
 #include "assets/stop_icon.h"
 
 // -----------------------------------------------------------------------------
@@ -290,7 +291,11 @@ static void sync_glove_ui() {
         lv_obj_set_style_bg_color(btn_target_rover, lv_color_hex(sel ? 0x2563EB : 0xFFFFFF), LV_PART_MAIN);
         lv_obj_set_style_border_color(btn_target_rover, lv_color_hex(sel ? 0x1D4ED8 : 0xCBD5E1), LV_PART_MAIN);
         lv_obj_set_style_text_color(lbl_target_rover, lv_color_hex(sel ? 0xFFFFFF : 0x1E3A8A), LV_PART_MAIN);
-        apply_recolor(img_target_rover, sel ? 0xFFFFFF : 0x2563EB);
+        if (sel) {
+            apply_recolor(img_target_rover, 0xFFFFFF);
+        } else {
+            lv_obj_set_style_img_recolor_opa(img_target_rover, LV_OPA_TRANSP, LV_PART_MAIN);
+        }
         if (target_locked) lv_obj_add_state(btn_target_rover, LV_STATE_DISABLED);
         else lv_obj_clear_state(btn_target_rover, LV_STATE_DISABLED);
     }
@@ -299,7 +304,11 @@ static void sync_glove_ui() {
         lv_obj_set_style_bg_color(btn_target_arm, lv_color_hex(sel ? 0x2563EB : 0xFFFFFF), LV_PART_MAIN);
         lv_obj_set_style_border_color(btn_target_arm, lv_color_hex(sel ? 0x1D4ED8 : 0xCBD5E1), LV_PART_MAIN);
         lv_obj_set_style_text_color(lbl_target_arm, lv_color_hex(sel ? 0xFFFFFF : 0x1E3A8A), LV_PART_MAIN);
-        apply_recolor(img_target_arm, sel ? 0xFFFFFF : 0x2563EB);
+        if (sel) {
+            apply_recolor(img_target_arm, 0xFFFFFF);
+        } else {
+            lv_obj_set_style_img_recolor_opa(img_target_arm, LV_OPA_TRANSP, LV_PART_MAIN);
+        }
         if (target_locked) lv_obj_add_state(btn_target_arm, LV_STATE_DISABLED);
         else lv_obj_clear_state(btn_target_arm, LV_STATE_DISABLED);
     }
@@ -809,7 +818,6 @@ lv_obj_t *ui_control_glove_create() {
     lv_obj_add_event_cb(btn_calibrate, open_calib_cb, LV_EVENT_CLICKED, NULL);
     img_calibrate = lv_img_create(btn_calibrate);
     lv_img_set_src(img_calibrate, &calibration_icon);
-    apply_recolor(img_calibrate, 0x2563EB);
     lv_obj_align(img_calibrate, LV_ALIGN_LEFT_MID, 8, 0);
     lv_obj_clear_flag(img_calibrate, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t *lc = lv_label_create(btn_calibrate);
@@ -818,31 +826,32 @@ lv_obj_t *ui_control_glove_create() {
     lv_obj_set_style_text_color(lc, lv_color_hex(0x1E3A8A), LV_PART_MAIN);
     lv_obj_align(lc, LV_ALIGN_RIGHT_MID, -8, 0);
 
-    // D. Bottom Navigation Row (y=199, 3 x 96x26 matching Rover App & reference)
+    // D. Bottom Navigation Row (y=199, 3 x 96x26 matching Rover App: ROVER, ARM, STATUS)
     const struct { const char *name; const lv_img_dsc_t *ico; ScreenId scr; int x; } k_nav[3] = {
-        {"CAMERA", &camera_icon, SCREEN_CAMERA, 4},
-        {"ROVER",  &rover_icon,  SCREEN_ROVER,  108},
-        {"ARM",    &arm_icon,    SCREEN_ARM,    212}
+        {"ROVER",  &rover_icon,        SCREEN_ROVER,  4},
+        {"ARM",    &arm_icon,          SCREEN_ARM,    108},
+        {"STATUS", &status_glove_icon, SCREEN_STATUS, 212}
     };
     for (int i = 0; i < 3; i++) {
         lv_obj_t *nb = lv_btn_create(glass_root);
         lv_obj_set_pos(nb, k_nav[i].x, 199);
         lv_obj_set_size(nb, 96, 26);
-        style_btn(nb, 0xFFFFFF, 0xE2E8F0, 0xCBD5E1, 6, 2);
+        style_btn(nb, 0xFFFFFF, 0xE2E8F0, 0xE2E8F0, 6, 3);
         lv_obj_add_event_cb(nb, bottom_nav_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)k_nav[i].scr);
 
-        lv_obj_t *nimg = lv_img_create(nb);
-        lv_img_set_src(nimg, k_nav[i].ico);
-        apply_recolor(nimg, 0x2563EB);
-        lv_obj_align(nimg, LV_ALIGN_LEFT_MID, 4, 0);
-        lv_obj_clear_flag(nimg, LV_OBJ_FLAG_CLICKABLE);
+        if (k_nav[i].ico && k_nav[i].ico->data) {
+            lv_obj_t *nimg = lv_img_create(nb);
+            lv_img_set_src(nimg, k_nav[i].ico);
+            lv_obj_align(nimg, LV_ALIGN_LEFT_MID, 4, 0);
+            lv_obj_clear_flag(nimg, LV_OBJ_FLAG_CLICKABLE);
 
-        lv_obj_t *nlbl = lv_label_create(nb);
-        lv_label_set_text(nlbl, k_nav[i].name);
-        lv_obj_set_style_text_font(nlbl, &lv_font_montserrat_10, LV_PART_MAIN);
-        lv_obj_set_style_text_color(nlbl, lv_color_hex(0x1E3A8A), LV_PART_MAIN);
-        lv_obj_align_to(nlbl, nimg, LV_ALIGN_OUT_RIGHT_MID, 4, 0);
-        lv_obj_clear_flag(nlbl, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_t *nlbl = lv_label_create(nb);
+            lv_label_set_text(nlbl, k_nav[i].name);
+            lv_obj_set_style_text_font(nlbl, &lv_font_montserrat_10, LV_PART_MAIN);
+            lv_obj_set_style_text_color(nlbl, lv_color_hex(0x0F172A), LV_PART_MAIN);
+            lv_obj_align_to(nlbl, nimg, LV_ALIGN_OUT_RIGHT_MID, 4, 0);
+            lv_obj_clear_flag(nlbl, LV_OBJ_FLAG_CLICKABLE);
+        }
         nav_btns[i] = nb;
     }
 

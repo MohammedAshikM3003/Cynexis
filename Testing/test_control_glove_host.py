@@ -511,9 +511,9 @@ class TestControlGloveSourceInspection(unittest.TestCase):
             txt = f.read()
         self.assertIn("CONTROL GLOVE ALERTS", txt)
         self.assertIn("CALIBRATE GLOVE", txt)
-        self.assertIn("SCREEN_CAMERA", txt)
         self.assertIn("SCREEN_ROVER", txt)
         self.assertIn("SCREEN_ARM", txt)
+        self.assertIn("SCREEN_STATUS", txt)
 
 
 if __name__ == "__main__":
