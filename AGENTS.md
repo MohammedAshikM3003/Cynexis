@@ -17,5 +17,17 @@
    - Firmware SHA256 hashes, sizes, and validation status must be recorded in the corresponding `docs/` report.
 5. **Hardware & Baseline Preservation:**
    - Preserve verified rollback baselines (such as VA-4A.6 and CAM-1G) and never upload firmware to `COM5` without explicit user approval.
-   - Keep `GALLERY_UI_SIMULATION=0` and `CAM_UI_SIMULATION=0` as production defaults; simulation flags belong in dedicated diagnostic PlatformIO environments only.
+   - Keep `GALLERY_UI_SIMULATION=0`, `CAM_UI_SIMULATION=0`, `DEMO_UI_SIMULATION=0`, and `GLOVE_UI_SIMULATION=0` as production defaults; simulation flags belong in dedicated diagnostic PlatformIO environments only.
+
+## 2. Immutable Firmware Preservation Policy
+1. Never overwrite a hardware-validated firmware artifact.
+2. Every new firmware build receives a unique artifact directory.
+3. Record binary size, SHA256, environment, source commit, and build date.
+4. Preserve bootloader, partition table, and application firmware.
+5. Record the exact firmware uploaded to each ESP32 device.
+6. Record device MAC, COM port, and upload verification result.
+7. Distinguish hardware-validated, compiled-only, recovered, and rebuilt artifacts.
+8. Verify rollback artifacts before every new firmware upload.
+9. Never push sensitive flash backups, credentials, or raw binary archives to GitHub.
+10. Preserve previous baselines when creating new checkpoints.
 
