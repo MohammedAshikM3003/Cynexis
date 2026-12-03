@@ -12,7 +12,13 @@
 #ifndef STT_TX_NO_PROGRESS_TIMEOUT_MS
 #define STT_TX_NO_PROGRESS_TIMEOUT_MS 1500
 #endif
+#ifndef STT_TX_POST_SPEECH_TIMEOUT_MS
+#define STT_TX_POST_SPEECH_TIMEOUT_MS STT_TX_NO_PROGRESS_TIMEOUT_MS
+#endif
 #define STT_TX_PACKET_DEADLINE_MS     5000
+#ifndef STT_TX_FINALIZATION_DEADLINE_MS
+#define STT_TX_FINALIZATION_DEADLINE_MS 5000
+#endif
 
 enum SttTxState : uint8_t {
     TX_IDLE = 0,
@@ -26,7 +32,8 @@ enum SttTxStepResult : uint8_t {
     TX_STEP_PENDING = 1,
     TX_STEP_COMPLETED = 2,
     TX_STEP_STALLED = 3,
-    TX_STEP_FATAL = 4
+    TX_STEP_FATAL = 4,
+    TX_STEP_PKT_DEADLINE = 5
 };
 
 struct SttTxStats {
@@ -54,6 +61,17 @@ typedef uint32_t (*SttTxMillisFn)(void *ctx);
 void stt_tx_sm_reset(SttTxSm *sm);
 bool stt_tx_sm_queue_audio(SttTxSm *sm, uint8_t pkt_type, const int16_t *pcm, uint16_t frame_count, uint32_t now_ms);
 bool stt_tx_sm_queue_end(SttTxSm *sm, uint8_t pkt_type, uint32_t now_ms);
+SttTxStepResult stt_tx_sm_step_with_timeout(
+    SttTxSm *sm,
+    uint32_t now_ms,
+    uint32_t no_progress_timeout_ms,
+    SttTxSendFn send_fn,
+    SttTxMillisFn millis_fn,
+    void *ctx,
+    SttTxStats *stats,
+    uint8_t *out_completed_type,
+    uint16_t *out_completed_frames
+);
 SttTxStepResult stt_tx_sm_step(
     SttTxSm *sm,
     uint32_t now_ms,

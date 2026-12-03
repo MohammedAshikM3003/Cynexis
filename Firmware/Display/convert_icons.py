@@ -6,11 +6,19 @@ try:
 except Exception:
     pass
 
-def convert_icon_to_lvgl_c(png_path, c_path, h_path, var_name, target_size=(28, 28)):
+def convert_icon_to_lvgl_c(png_path, c_path, h_path, var_name, target_size=(28, 28), preserve_aspect=True):
     try:
         img = Image.open(png_path).convert('RGBA')
         if target_size and target_size != img.size:
-            img = img.resize(target_size, Image.Resampling.LANCZOS)
+            if preserve_aspect:
+                max_w, max_h = target_size
+                src_w, src_h = img.size
+                scale = min(max_w / src_w, max_h / src_h)
+                new_w = max(1, int(round(src_w * scale)))
+                new_h = max(1, int(round(src_h * scale)))
+                img = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
+            else:
+                img = img.resize(target_size, Image.Resampling.LANCZOS)
         width, height = img.size
         pixels = img.load()
     except Exception as e:
@@ -90,19 +98,31 @@ def run_conversion():
         ('settings.png', 'settings_icon', (28, 28)),
         ('logs.png', 'logs_icon', (28, 28)),
         ('calibration.png', 'calibration_icon', (28, 28)),
-        ('keyboard.png', 'keyboard_icon', (28, 21)),
-        ('trash.png', 'trash_icon', (22, 22)),
-        ('keyboard_close.png', 'keyboard_close_icon', (16, 16)),
+        ('keyboard.png', 'keyboard_icon', (28, 21), False),
+        ('trash.png', 'trash_icon', (22, 22), True),
+        ('keyboard_close.png', 'keyboard_close_icon', (16, 16), True),
+        # GAL-1 Gallery App Icons
+        ('photo.png', 'photo_icon', (16, 16), True),
+        ('play.png', 'play_icon', (20, 20), True),
+        ('pause.png', 'pause_icon', (20, 20), True),
+        ('sync.png', 'sync_icon', (16, 16), True),
+        ('exit_fullscreen.png', 'exit_fullscreen_icon', (16, 16), True),
+        ('download.png', 'download_icon', (18, 18), True),
+        ('info.png', 'info_icon', (18, 18), True),
+        ('calendar.png', 'calendar_icon', (14, 14), True),
+        ('resolution.png', 'resolution_icon', (14, 14), True),
+        ('mute.png', 'mute_icon', (18, 18), True),
     ]
 
     for item in icons:
         png, var = item[0], item[1]
         sz = item[2] if len(item) > 2 else (28, 28)
+        preserve = item[3] if len(item) > 3 else True
         png_path = os.path.join(assets_dir, png)
         if os.path.exists(png_path):
             c_path = os.path.join(out_dir, f"{var}.c")
             h_path = os.path.join(out_dir, f"{var}.h")
-            convert_icon_to_lvgl_c(png_path, c_path, h_path, var, target_size=sz)
+            convert_icon_to_lvgl_c(png_path, c_path, h_path, var, target_size=sz, preserve_aspect=preserve)
 
 if __name__ == '__main__':
     run_conversion()

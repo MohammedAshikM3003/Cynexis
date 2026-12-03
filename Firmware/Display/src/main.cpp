@@ -11,6 +11,9 @@
 
 #include "system/inmp441_test.h"
 #include "system/assistant_conversation.h"
+#ifdef CYNEXIS_TCP_DIAG
+#include "system/tcp_diag.h"
+#endif
 
 // System status with plain integer POD color representations
 static SystemStatus sys_status = {
@@ -179,10 +182,17 @@ void loop() {
         ui_home_update_clock(g_time_data);
     }
 
-    // 4. Bounded periodic memory & timing diagnostics (every 10s)
+    // 4. Bounded periodic memory & timing diagnostics (every 10s; defer if TCP_DIAG line/snapshot is draining)
     if ((uint32_t)(now - g_last_mem_log_ms) >= 10000) {
+#ifdef CYNEXIS_TCP_DIAG
+        if (!tcp_diag_is_tx_busy()) {
+            g_last_mem_log_ms = now;
+            log_system_metrics();
+        }
+#else
         g_last_mem_log_ms = now;
         log_system_metrics();
+#endif
     }
 
     uint32_t loop_dt = millis() - loop_t0;

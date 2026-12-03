@@ -1,11 +1,19 @@
 # CYNEXIS — Complete System Status & Development Progress Audit
 
-**Audit Date:** 2026-12-01 (Updated post VA-3.5.7 H8 / VA-3.5.8 Phase B)  
+**Audit Date:** 2026-12-02 (Updated post SH-2.1 Status Hand Hardware Identity & Protocol Design)  
 **Project Root:** `D:\Cynexis`  
 **Audit Type:** Architecture, Code, Dependency & Hardware Validation Status
 
-> [!WARNING]
-> **VA-3.5.7–VA-4A Status (2026-12-01):** Installed on `COM5`: `esp32dev_tcp_diag` v2 (`8A0D08D3...`); H7 rollback (`E096D9F8...`) preserved. **VA-4A:** Real AI pipeline (`ONNX Whisper tiny.en` + `Ollama llama3.2:3b`, `--no-tts`) restored and verified (`12/20` initial requests completed to TFT `[VA3 UI]`, `8/20` filtered non-speech, `0` `DX` placeholders), then halted on `cum_ovf=2` (`ring buffer full` on `gen=1 req=21` and `gen=2 req=22`, `dma=68.9–69.6 KB`, `rssi=-52..-54 dBm`). **VA-3.5.12** M1 (`8373FA57...`) compiled; `75` static frames overflowed `dram0_0_seg` by `4,664 B` (`60–64` static frames or boot-heap `75` frames recommended). See [VA_4A_REAL_AI_CONVERSATION_VALIDATION.md](file:///D:/Cynexis/docs/VA_4A_REAL_AI_CONVERSATION_VALIDATION.md) and [VA_3_5_12_AUDIO_TRANSPORT_MITIGATION_IMPLEMENTATION.md](file:///D:/Cynexis/docs/VA_3_5_12_AUDIO_TRANSPORT_MITIGATION_IMPLEMENTATION.md).
+> [!NOTE]
+> **DEM-1 Demo App Implemented & Compiled (2026-12-03):** Implemented `demo_controller.{h,cpp}` and `ui_demo.{h,cpp}` (`DEMO_UI_SIMULATION=0` production default, `POLICY_LAZY` `SCREEN_DEMO`, 6 modes, non-blocking state machine) on `dev/dem-1-demo`. Host tests (`20/20` passed; `test_stt_tx_sm.cpp` skipped — no `g++`) and all 3 PlatformIO builds (`esp32dev_tcp_mitigation_heap` `1,496,416` B `68FC3887...`, `esp32dev_gal_1h_sim` `1,497,824` B `0DEE7EED...`, `esp32dev_dem_1h_sim` `1,496,368` B `A6C34429...`; RAM `25.6%` / `83,912` B) succeeded in isolated clean worktree `C:\Temp\wt_dem1`. **Not yet uploaded or physically validated on TFT.** See [DEM_1_DEMO_APP_IMPLEMENTATION.md](file:///D:/Cynexis/docs/DEM_1_DEMO_APP_IMPLEMENTATION.md).
+>
+> **GIT-CP-03 Clean-Checkout Reproducibility Verified (2026-12-02):** Recovered `dev/va-4a6-baseline` (`ccec96a`, `esp32dev_tcp_mitigation_heap` `1,451,312` B exact size match, RAM `24.8%` / `81,312` B) and merged into `dev/gal-1-gallery`. In an isolated clean `git worktree`, host tests (`13/13`) and both firmware environments passed with zero DRAM overflow: `esp32dev_tcp_mitigation_heap` (RAM `25.5%` / `83,608` B, Flash `47.1%` / `1,482,973` B, `.bin` `1,489,552` B, SHA256 `227C62DB...`) and `esp32dev_gal_1h_sim` (RAM `25.5%` / `83,608` B, Flash `47.2%` / `1,484,381` B, `.bin` `1,490,960` B, SHA256 `A88519AF...`).
+>
+> **GAL-1 Gallery App UI Implemented & Compiled (2026-12-02):** Implemented [ui_gallery.h](file:///D:/Cynexis/Firmware/Display/src/ui/ui_gallery.h) and [ui_gallery.cpp](file:///D:/Cynexis/Firmware/Display/src/ui/ui_gallery.cpp) (`GALLERY_UI_SIMULATION=0` production default, 4 internal views under `POLICY_LAZY` `SCREEN_GALLERY`, 11 converted `LV_IMG_CF_TRUE_COLOR_ALPHA` icons, bounded 12-card reusable grid). Host tests (`test_ui_lifecycle_host.py` + `test_gallery_ui_host.py`: `13/13` passed) and `esp32dev_tcp_mitigation_heap` build (`71.01 s`, RAM `25.5%` / `83,608` B, Flash `47.1%` / `1,483,017` B, `.bin` `1,489,600` B, SHA256 `C8764680...`) succeeded; artifacts preserved in `Testing/Diagnostics/GAL-1/`. **Not yet uploaded or physically validated on TFT.** See [GAL_1_GALLERY_APP_IMPLEMENTATION.md](file:///D:/Cynexis/docs/GAL_1_GALLERY_APP_IMPLEMENTATION.md).
+>
+> **CAM-1G Camera Control Refinement Compiled (2026-12-02):** Integrated 4 supplied native arrow PNGs (`camera_up_icon` 12×7, `camera_down_icon` 12×7, `camera_left_icon` 7×12, `camera_right_icon` 7×12; `1,008` B flash), refined `Firmware/Display/src/ui/ui_camera.cpp` with `78×78` concentric pale-blue D-pad, `22×22` Rover-style shadowed circular buttons with `#1D4ED8` + white-recolor pressed states, `28×28` central `RESET` (`LV_SYMBOL_REFRESH` + `RESET`), and `LV_EVENT_PRESS_LOST`/`DEFOCUSED` cleanup. Compiled `esp32dev_tcp_mitigation_heap` (`0` errors, `122.51 s`, RAM `24.9%` / `81,688` B, Flash `46.3%` / `1,456,373` B, `.bin` `1,462,944` B, SHA256 `5789AF15...`), `test_ui_lifecycle_host.py` `4/4` passed, artifacts preserved in `Testing/Diagnostics/CAM-1G/artifacts/`. Awaiting explicit approval before upload to `COM5`. See [CAM_1G_CAMERA_CONTROL_REFINEMENT.md](file:///D:/Cynexis/docs/CAM_1G_CAMERA_CONTROL_REFINEMENT.md).
+>
+> **Frozen Voice Baseline (`ECFB0C0B...`) & SH-2.1 Complete (2026-12-02):** Display baseline (`ECFB0C0B...` on `COM5`, MAC `28:05:A5:E2:85:B8`) untouched. **SH-2.1** checked serial ports (`COM5` only; Status Hand ESP32 not currently plugged in via USB), backed up `status_glove.ino` + `cynexis_protocol.h` to `Testing/Diagnostics/SH-2.1/backup/`, verified `PORT_8767_AVAILABLE=YES`, audited all `cynexis_mac.h` conflicts (`MAC_GLOVE_STATUS=28:05:A5:E2:85:B8`), and designed the `1 Hz` UDP `:8767` heartbeat + `:8766` `DEVICE_STATUS` + `POLICY_LAZY` `SCREEN_STATUS` architecture. Ready to probe Status Hand once plugged in and await SH-2.2 approval. See [SH_2_1_STATUS_HAND_HARDWARE_IDENTITY.md](file:///D:/Cynexis/docs/SH_2_1_STATUS_HAND_HARDWARE_IDENTITY.md) and [SH_2_COMMUNICATION_PROTOCOL_DESIGN.md](file:///D:/Cynexis/docs/SH_2_COMMUNICATION_PROTOCOL_DESIGN.md).
 
 ---
 
@@ -42,28 +50,31 @@ CYNEXIS has a **verified voice-input-to-intelligent-assistant backbone** (`INMP4
 
 Status legend: `VERIFIED` | `IMPLEMENTED` | `PARTIAL` | `MOCK` | `BLOCKED` | `PLANNED` | `NOT STARTED` | `UNKNOWN`
 
-| Component | Location | Status | Notes |
-|---|---|---|---|
-| INMP441 I²S + ~92 Hz HPF + VAD + PCM Ring Buffer | `Firmware/Display/src/system/inmp441_test.cpp` | **VERIFIED** | Live serial logs confirm `err=0`, `ovf=0`, `drop=0`, `5016` frames streamed |
-| Display TFT + XPT2046 Touch + LVGL 8.4.0 Boot/Nav | `Firmware/Display/src/display/`, `src/touch/`, `src/ui/` | **VERIFIED** | Boot animation (`6.0s`), Home clock, touch debounce (`100ms`), screen switching |
-| Wi-Fi & NTP Clock Sync | `Firmware/Display/src/system/time_manager.cpp` | **VERIFIED** | Live log: `192.168.137.202`, NTP synced `Asia/Kolkata` |
-| ONNX Whisper `tiny.en` Receiver (`:8765`) | `scripts/stt_onnx_receiver.py`, `AI Models/Whisper-ONNX/tiny.en/` | **VERIFIED** | `0.23–0.41s` inference, `onnxruntime 1.28.0`, CYNEXIS cleanup |
-| `IntentEngine` + `SafetyValidator` + `ActionRegistry` | `AI/Intent/engine.py`, `Backend/Robot/Safety/safety.py`, `AI/Actions/` | **VERIFIED** | Executed `FORWARD`, `LEFT`, `RIGHT`, `STOP`, `GET_STATUS` via voice |
-| `LocalAssistant` (in-process) | `scripts/stt_onnx_receiver.py` | **VERIFIED** | VA-1: Commands via `IntentEngine`; conversational Q&A via `OllamaLLMProvider` (`llama3.2:3b`, 5-turn memory, `0.27–0.77s` warm) |
-| `OllamaLLMProvider` (`llama3.2:3b`) | `AI/LLM/ollama_provider.py` | **VERIFIED** | Pre-warmed (`keep_alive=-1`), wired to `LocalAssistant`, tested across 8 VA-1 queries + TCP WAV |
-| `KokoroTTSProvider` (ONNX) + `LocalAudioOutput` | `AI/TTS/kokoro.py`, `AI/TTS/audio_output.py` | **IMPLEMENTED** | `kokoro-v1.0.onnx` + `voices-v1.0.bin` + `kokoro_onnx` + `sounddevice 0.5.5` OK; not wired to `LocalAssistant` |
-| Assistant UI (`ui_assistant.cpp`) | `Firmware/Display/src/ui/ui_assistant.cpp` | **PARTIAL** | VA-2: Mic button wired to `inmp441_set_enabled()` & screen-reload state sync (firmware build & hardware test pending); chat bubbles/waveform still local |
-| Rover UI & Arm UI (`ui_rover.cpp`, `ui_arm.cpp`) | `Firmware/Display/src/ui/ui_rover.cpp`, `ui_arm.cpp` | **MOCK** | Static initial values; touch logs to Serial only |
-| App Drawer Sub-Screens (`CAMERA`, `ALERTS`, `EMERGENCY`, etc.) | `Firmware/Display/src/ui/ui.cpp` | **PLANNED** | `ui_switch_to()` logs `"screen pending implementation"` |
-| `main.py` FastAPI Server | `main.py`, `Backend/api/server.py` | **BLOCKED** | Crashes in `lifespan` on `AI/Vision/__init__.py` → `torch` DLL block |
-| `WhisperSTTProvider` (`faster_whisper`) | `AI/STT/whisper.py` | **BLOCKED** | Blocked by Windows App Control (`av._core`) |
-| `LocalVLMProvider` | `AI/Vision/vlm.py` | **BLOCKED** | Blocked by Windows App Control (`torch._C` / `shm.dll`) |
-| `MockRoverController` / `MockArmController` / `MockGripperController` | `Backend/Robot/rover.py`, `arm.py`, `gripper.py` | **MOCK** | Memory-only state updates |
-| `ESP32RoverController` + `SerialBridge` | `Backend/Robot/rover.py`, `Backend/serial_bridge/` | **IMPLEMENTED** | Built for USB Gateway; untested with physical Rover |
-| Rover ESP32 Firmware | `Firmware/robot_esp32/robot_esp32.ino` | **PARTIAL** | `AUDIO_HARDWARE_TEST=1`, **BTS7960** pins (`26,27,14,12,13,15`), no Wi-Fi cmd server |
-| Gateway ESP32 Firmware | `Firmware/ESP32/gateway/gateway.ino` | **PARTIAL** | Placeholder `MAC_ROBOT`, `DEFAULT_MOTORS_ENABLED=false` |
-| Control Glove & Status Glove Firmware | `Firmware/ControlGlove/`, `Firmware/StatusGlove/` | **IMPLEMENTED** | ESP-NOW packets implemented; end-to-end Rover actuation not verified |
-| `MockCamera` / OpenCV Camera | `Backend/Vision/camera.py` | **MOCK** | `cv2 5.0.0` OK; synthetic 640×480 frames, no physical rover camera |
+| Component                                                             | Location                                                               | Status          | Notes                                                                                                                                                    |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| INMP441 I²S + ~92 Hz HPF + VAD + PCM Ring Buffer                      | `Firmware/Display/src/system/inmp441_test.cpp`                         | **VERIFIED**    | Live serial logs confirm `err=0`, `ovf=0`, `drop=0`, `5016` frames streamed                                                                              |
+| Display TFT + XPT2046 Touch + LVGL 8.4.0 Boot/Nav                     | `Firmware/Display/src/display/`, `src/touch/`, `src/ui/`               | **VERIFIED**    | Boot animation (`6.0s`), Home clock, touch debounce (`100ms`), screen switching                                                                          |
+| Wi-Fi & NTP Clock Sync                                                | `Firmware/Display/src/system/time_manager.cpp`                         | **VERIFIED**    | Live log: `192.168.137.202`, NTP synced `Asia/Kolkata`                                                                                                   |
+| ONNX Whisper `tiny.en` Receiver (`:8765`)                             | `scripts/stt_onnx_receiver.py`, `AI Models/Whisper-ONNX/tiny.en/`      | **VERIFIED**    | `0.23–0.41s` inference, `onnxruntime 1.28.0`, CYNEXIS cleanup                                                                                            |
+| `IntentEngine` + `SafetyValidator` + `ActionRegistry`                 | `AI/Intent/engine.py`, `Backend/Robot/Safety/safety.py`, `AI/Actions/` | **VERIFIED**    | Executed `FORWARD`, `LEFT`, `RIGHT`, `STOP`, `GET_STATUS` via voice                                                                                      |
+| `LocalAssistant` (in-process)                                         | `scripts/stt_onnx_receiver.py`                                         | **VERIFIED**    | VA-1: Commands via `IntentEngine`; conversational Q&A via `OllamaLLMProvider` (`llama3.2:3b`, 5-turn memory, `0.27–0.77s` warm)                          |
+| `OllamaLLMProvider` (`llama3.2:3b`)                                   | `AI/LLM/ollama_provider.py`                                            | **VERIFIED**    | Pre-warmed (`keep_alive=-1`), wired to `LocalAssistant`, tested across 8 VA-1 queries + TCP WAV                                                          |
+| `KokoroTTSProvider` (ONNX) + `LocalAudioOutput`                       | `AI/TTS/kokoro.py`, `AI/TTS/audio_output.py`                           | **IMPLEMENTED** | `kokoro-v1.0.onnx` + `voices-v1.0.bin` + `kokoro_onnx` + `sounddevice 0.5.5` OK; not wired to `LocalAssistant`                                           |
+| Assistant UI (`ui_assistant.cpp`)                                     | `Firmware/Display/src/ui/ui_assistant.cpp`                             | **PARTIAL**     | VA-2: Mic button wired to `inmp441_set_enabled()` & screen-reload state sync (firmware build & hardware test pending); chat bubbles/waveform still local |
+| Rover UI & Arm UI (`ui_rover.cpp`, `ui_arm.cpp`)                      | `Firmware/Display/src/ui/ui_rover.cpp`, `ui_arm.cpp`                   | **MOCK**        | Static initial values; touch logs to Serial only                                                                                                         |
+| Camera UI (`ui_camera.cpp`)                                           | `Firmware/Display/src/ui/ui_camera.cpp`                                | **IMPLEMENTED** | CAM-1 `320×240` LVGL UI, isolated `CameraUiState`, `POLICY_LAZY`, fullscreen overlay; compiled (`esp32dev_tcp_mitigation_heap`), upload/CAM-2 pending |
+| Gallery UI (`ui_gallery.cpp`)                                         | `Firmware/Display/src/ui/ui_gallery.cpp`                               | **IMPLEMENTED** | GAL-1 `320×240` LVGL UI (`GALLERY_UI_SIMULATION=0`, 4 views, `POLICY_LAZY`); compiled (`esp32dev_tcp_mitigation_heap`), physical validation pending |
+| Demo UI (`ui_demo.cpp`, `demo_controller.cpp`)                        | `Firmware/Display/src/ui/ui_demo.cpp`, `src/system/demo_controller.cpp`| **IMPLEMENTED** | DEM-1 `320×240` LVGL UI (`DEMO_UI_SIMULATION=0`, 6 modes, `POLICY_LAZY`); compiled (`esp32dev_dem_1h_sim`), physical validation pending |
+| App Drawer Sub-Screens (`ALERTS`, `EMERGENCY`, etc.)                  | `Firmware/Display/src/ui/ui.cpp`                                       | **PLANNED**     | `ui_switch_to()` logs `"screen pending implementation"`                                                                                                  |
+| `main.py` FastAPI Server                                              | `main.py`, `Backend/api/server.py`                                     | **BLOCKED**     | Crashes in `lifespan` on `AI/Vision/__init__.py` → `torch` DLL block                                                                                     |
+| `WhisperSTTProvider` (`faster_whisper`)                               | `AI/STT/whisper.py`                                                    | **BLOCKED**     | Blocked by Windows App Control (`av._core`)                                                                                                              |
+| `LocalVLMProvider`                                                    | `AI/Vision/vlm.py`                                                     | **BLOCKED**     | Blocked by Windows App Control (`torch._C` / `shm.dll`)                                                                                                  |
+| `MockRoverController` / `MockArmController` / `MockGripperController` | `Backend/Robot/rover.py`, `arm.py`, `gripper.py`                       | **MOCK**        | Memory-only state updates                                                                                                                                |
+| `ESP32RoverController` + `SerialBridge`                               | `Backend/Robot/rover.py`, `Backend/serial_bridge/`                     | **IMPLEMENTED** | Built for USB Gateway; untested with physical Rover                                                                                                      |
+| Rover ESP32 Firmware                                                  | `Firmware/robot_esp32/robot_esp32.ino`                                 | **PARTIAL**     | `AUDIO_HARDWARE_TEST=1`, **BTS7960** pins (`26,27,14,12,13,15`), no Wi-Fi cmd server                                                                     |
+| Gateway ESP32 Firmware                                                | `Firmware/ESP32/gateway/gateway.ino`                                   | **PARTIAL**     | Placeholder `MAC_ROBOT`, `DEFAULT_MOTORS_ENABLED=false`                                                                                                  |
+| Control Glove & Status Glove Firmware                                 | `Firmware/ControlGlove/`, `Firmware/StatusGlove/`                      | **IMPLEMENTED** | ESP-NOW packets implemented; end-to-end Rover actuation not verified                                                                                     |
+| `MockCamera` / OpenCV Camera                                          | `Backend/Vision/camera.py`                                             | **MOCK**        | `cv2 5.0.0` OK; synthetic 640×480 frames, no physical rover camera                                                                                       |
 
 ---
 
@@ -146,20 +157,20 @@ Status legend: `VERIFIED` | `IMPLEMENTED` | `PARTIAL` | `MOCK` | `BLOCKED` | `PL
 
 ## 12. Voice Assistant Pipeline Status
 
-| Step | Source → Destination | Interface / Function | Impl | Test Evidence | Missing / Blocker |
-|---|---|---|---|---|---|
-| 1. Mic Capture | `INMP441` → `inmp441_test.cpp` | `i2s_read()` + 92 Hz HPF + `inmp441_set_enabled()` | **IMPLEMENTED / PARTIAL HW** | `err=0, clips=0` (pre-VA-2) | VA-2 UI mic gating implemented (default OFF); **firmware build & hardware test pending** |
-| 2. Audio Buffer | `inmp441_test.cpp` → Ring Buffer | `capture_push_frame()` (50×320 `int16`) | **VERIFIED** | `ovf=0, udf=0` | VA-2 `reset_vad_and_capture()` added (build/HW test pending) |
-| 3. VAD | `inmp441_test.cpp` | `process_vad_frame()` (60ms/250ms) | **VERIFIED** | Clean `SPEECH_START`/`END` | None |
-| 4. Wi-Fi Stream | `inmp441_test.cpp` → `:8765` | `stt_drain_and_stream()` (`0x01`/`0x02`/`0x03`) | **VERIFIED** | `tx=5016, drop=0` | `0x03` (`STT_PKT_CANCEL`) + session ID rejection added in VA-2 (build/HW test pending) |
-| 5. PC Receiver | `stt_onnx_receiver.py` | `handle_client()` TCP framing (`0x01`/`0x02`/`0x03`) | **VERIFIED** | Multi-utterance + VA-2 `PKT_CANCEL`/abrupt-close tests passed | None |
-| 6. Whisper STT | `stt_onnx_receiver.py` | `OnnxWhisperTinyEn.transcribe_pcm16()` | **VERIFIED** | `0.23–0.66s` infer | None |
-| 7. Assistant | `stt_onnx_receiver.py` | `LocalAssistant.process()` (`_process_lock`) | **VERIFIED** | 8 VA-1 queries + TCP WAV + VA-2 thread-safe lock tested | None (VA-1 complete) |
-| 8. Ollama LLM | `LocalAssistant` → `OllamaLLMProvider` | `generate()` (`llama3.2:3b`) | **VERIFIED** | `0.27–0.80s` warm, 5-turn memory | Cold load takes ~22–151s; pre-warmed at startup |
-| 9. AI Response → Display | PC → `inmp441_test.cpp` → `ui_assistant.cpp` | TCP reply → LVGL labels | **PARTIAL** | Prints on **Serial only** | VA-3 pending: not pushed to LVGL TFT chat UI |
-| 10. TTS | `LocalAssistant` → `KokoroTTSProvider` | `KokoroTTSProvider.synthesize()` (ONNX) | **IMPLEMENTED** | `kokoro_onnx` OK | VA-4 pending: not wired into `LocalAssistant` |
-| 11. Speaker Playback | `KokoroTTSProvider` → PC / Rover `:50006` | `LocalAudioOutput` / `RoverAudioOutput` | **IMPLEMENTED** | `sounddevice 0.5.5` OK | VA-4/VA-6 pending; Rover audio test-only |
-| 12. Resume Listening | Speaker end → `inmp441_test.cpp` | `inmp441_set_playback_mute()` / TTS mute signal | **PARTIAL** | Firmware mute hook added in VA-2 | VA-5 pending: PC-to-Display playback mute signaling |
+| Step                     | Source → Destination                         | Interface / Function                                 | Impl                         | Test Evidence                                                 | Missing / Blocker                                                                        |
+| ------------------------ | -------------------------------------------- | ---------------------------------------------------- | ---------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 1. Mic Capture           | `INMP441` → `inmp441_test.cpp`               | `i2s_read()` + 92 Hz HPF + `inmp441_set_enabled()`   | **IMPLEMENTED / PARTIAL HW** | `err=0, clips=0` (pre-VA-2)                                   | VA-2 UI mic gating implemented (default OFF); **firmware build & hardware test pending** |
+| 2. Audio Buffer          | `inmp441_test.cpp` → Ring Buffer             | `capture_push_frame()` (50×320 `int16`)              | **VERIFIED**                 | `ovf=0, udf=0`                                                | VA-2 `reset_vad_and_capture()` added (build/HW test pending)                             |
+| 3. VAD                   | `inmp441_test.cpp`                           | `process_vad_frame()` (60ms/250ms)                   | **VERIFIED**                 | Clean `SPEECH_START`/`END`                                    | None                                                                                     |
+| 4. Wi-Fi Stream          | `inmp441_test.cpp` → `:8765`                 | `stt_drain_and_stream()` (`0x01`/`0x02`/`0x03`)      | **VERIFIED**                 | `tx=5016, drop=0`                                             | `0x03` (`STT_PKT_CANCEL`) + session ID rejection added in VA-2 (build/HW test pending)   |
+| 5. PC Receiver           | `stt_onnx_receiver.py`                       | `handle_client()` TCP framing (`0x01`/`0x02`/`0x03`) | **VERIFIED**                 | Multi-utterance + VA-2 `PKT_CANCEL`/abrupt-close tests passed | None                                                                                     |
+| 6. Whisper STT           | `stt_onnx_receiver.py`                       | `OnnxWhisperTinyEn.transcribe_pcm16()`               | **VERIFIED**                 | `0.23–0.66s` infer                                            | None                                                                                     |
+| 7. Assistant             | `stt_onnx_receiver.py`                       | `LocalAssistant.process()` (`_process_lock`)         | **VERIFIED**                 | 8 VA-1 queries + TCP WAV + VA-2 thread-safe lock tested       | None (VA-1 complete)                                                                     |
+| 8. Ollama LLM            | `LocalAssistant` → `OllamaLLMProvider`       | `generate()` (`llama3.2:3b`)                         | **VERIFIED**                 | `0.27–0.80s` warm, 5-turn memory                              | Cold load takes ~22–151s; pre-warmed at startup                                          |
+| 9. AI Response → Display | PC → `inmp441_test.cpp` → `ui_assistant.cpp` | TCP reply → LVGL labels                              | **PARTIAL**                  | Prints on **Serial only**                                     | VA-3 pending: not pushed to LVGL TFT chat UI                                             |
+| 10. TTS                  | `LocalAssistant` → `KokoroTTSProvider`       | `KokoroTTSProvider.synthesize()` (ONNX)              | **IMPLEMENTED**              | `kokoro_onnx` OK                                              | VA-4 pending: not wired into `LocalAssistant`                                            |
+| 11. Speaker Playback     | `KokoroTTSProvider` → PC / Rover `:50006`    | `LocalAudioOutput` / `RoverAudioOutput`              | **IMPLEMENTED**              | `sounddevice 0.5.5` OK                                        | VA-4/VA-6 pending; Rover audio test-only                                                 |
+| 12. Resume Listening     | Speaker end → `inmp441_test.cpp`             | `inmp441_set_playback_mute()` / TTS mute signal      | **PARTIAL**                  | Firmware mute hook added in VA-2                              | VA-5 pending: PC-to-Display playback mute signaling                                      |
 
 **Exact Drop-Off Point:** Speech reaches **PC Terminal**, **ESP32 Serial**, **`LocalAssistant`**, **`IntentEngine`**, and **`OllamaLLMProvider`** (generating intelligent responses), and **VA-2 (TFT Mic Button Control + `PKT_CANCEL`)** is implemented in source and Python/TCP-verified (awaiting firmware build & physical test), while **VA-3 (TFT Chat UI)** and **VA-4/VA-5 (Kokoro TTS + Echo Guard)** remain pending.
 
@@ -169,19 +180,19 @@ Status legend: `VERIFIED` | `IMPLEMENTED` | `PARTIAL` | `MOCK` | `BLOCKED` | `PL
 
 **Weighting Method:** Each subsystem is weighted by system criticality (total = 100%). Feature scores: `VERIFIED=1.0`, `IMPLEMENTED=0.75`, `PARTIAL=0.45`, `MOCK=0.20`, `BLOCKED=0.25`, `PLANNED/NOT STARTED=0.0`. Verified score counts **only** `VERIFIED` features.
 
-| Subsystem | Weight | Est. Impl % | Verified % | Key Evidence / Remaining Work | Priority |
-|---|---|---|---|---|---|
-| **Voice Input (INMP441 + VAD + Stream)** | 15% | 95% | 90% | Physical VA-2.2 verified (default OFF, mic ON, buffered/Whisper cancel, auto-reconnect, `err=0, ovf=0, drop=0`); long-utterance (`20.6s`) VAD hangover under investigation | **P1** |
-| **Speech-to-Text (ONNX Whisper)** | 12% | 95% | 95% | `0.35–0.68s` live transcription; VA-2.3 unified non-speech filtering (`[BLANK_AUDIO]`, `[INAUDIBLE]`, `(bright music)`, `[music]`, `[noise]`, foreign-language markers) | **P2** |
-| **Conversational AI (Assistant + Ollama)** | 15% | 95% | 90% | VA-2.3 verified: conservative `IntentEngine` (14/14 pass), strict Ollama grounding, timezone-aware date/time + safe AST math, `llama3.2:3b` (`0.64–2.03s` live) | **P1** |
-| **Text-to-Speech (Kokoro ONNX)** | 8% | 65% | 0% | `kokoro_onnx` + models OK. Remaining: wire to `LocalAssistant` (VA-4) & test | **P1** |
-| **Speaker Integration & Echo Guard** | 7% | 50% | 0% | `sounddevice` OK; `inmp441_set_playback_mute()` hook added in VA-2. Remaining: VA-4/VA-5 playback + mute signaling | **P1** |
-| **Display Firmware (LVGL + Assistant UI)** | 13% | 80% | 45% | Physical VA-2.2 verified; VA-3 live chat bubbles, `assistant_conversation` model, `:8766` event client, live state header, & clear button compiled (`esp32dev`, upload/HW test pending) | **P1** |
-| **Backend & Coordination** | 10% | 40% | 20% | `main.py` blocked by `torch`; `stt_onnx_receiver.py` works. Remaining: lazy Vision import | **P2** |
-| **Rover Control (L298N + Wi-Fi + Safety)** | 10% | 30% | 0% | `AUDIO_HARDWARE_TEST=1`, BTS7960 mismatch. Remaining: L298N pins + Wi-Fi cmd + arbiter | **P2** |
-| **Gesture Control (Control/Status Glove)** | 5% | 55% | 0% | ESP-NOW firmware written; end-to-end unverified | **P3** |
-| **Vision & Camera** | 5% | 20% | 0% | `cv2` OK; `MockCamera` only; `LocalVLMProvider` blocked by `torch` | **P4** |
-| **OVERALL SYSTEM** | **100%** | **67.5%** | **48.5%** | Weighted sum across all 10 subsystems (updated after VA-2.2 hardware observations & VA-2.3 verification) | — |
+| Subsystem                                  | Weight   | Est. Impl % | Verified % | Key Evidence / Remaining Work                                                                                                                                                           | Priority |
+| ------------------------------------------ | -------- | ----------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| **Voice Input (INMP441 + VAD + Stream)**   | 15%      | 95%         | 90%        | Physical VA-2.2 verified (default OFF, mic ON, buffered/Whisper cancel, auto-reconnect, `err=0, ovf=0, drop=0`); long-utterance (`20.6s`) VAD hangover under investigation              | **P1**   |
+| **Speech-to-Text (ONNX Whisper)**          | 12%      | 95%         | 95%        | `0.35–0.68s` live transcription; VA-2.3 unified non-speech filtering (`[BLANK_AUDIO]`, `[INAUDIBLE]`, `(bright music)`, `[music]`, `[noise]`, foreign-language markers)                 | **P2**   |
+| **Conversational AI (Assistant + Ollama)** | 15%      | 95%         | 90%        | VA-2.3 verified: conservative `IntentEngine` (14/14 pass), strict Ollama grounding, timezone-aware date/time + safe AST math, `llama3.2:3b` (`0.64–2.03s` live)                         | **P1**   |
+| **Text-to-Speech (Kokoro ONNX)**           | 8%       | 65%         | 0%         | `kokoro_onnx` + models OK. Remaining: wire to `LocalAssistant` (VA-4) & test                                                                                                            | **P1**   |
+| **Speaker Integration & Echo Guard**       | 7%       | 50%         | 0%         | `sounddevice` OK; `inmp441_set_playback_mute()` hook added in VA-2. Remaining: VA-4/VA-5 playback + mute signaling                                                                      | **P1**   |
+| **Display Firmware (LVGL + Assistant UI)** | 13%      | 80%         | 45%        | Physical VA-2.2 verified; VA-3 live chat bubbles, `assistant_conversation` model, `:8766` event client, live state header, & clear button compiled (`esp32dev`, upload/HW test pending) | **P1**   |
+| **Backend & Coordination**                 | 10%      | 40%         | 20%        | `main.py` blocked by `torch`; `stt_onnx_receiver.py` works. Remaining: lazy Vision import                                                                                               | **P2**   |
+| **Rover Control (L298N + Wi-Fi + Safety)** | 10%      | 30%         | 0%         | `AUDIO_HARDWARE_TEST=1`, BTS7960 mismatch. Remaining: L298N pins + Wi-Fi cmd + arbiter                                                                                                  | **P2**   |
+| **Gesture Control (Control/Status Glove)** | 5%       | 55%         | 0%         | ESP-NOW firmware written; end-to-end unverified                                                                                                                                         | **P3**   |
+| **Vision & Camera**                        | 5%       | 20%         | 0%         | `cv2` OK; `MockCamera` only; `LocalVLMProvider` blocked by `torch`                                                                                                                      | **P4**   |
+| **OVERALL SYSTEM**                         | **100%** | **67.5%**   | **48.5%**  | Weighted sum across all 10 subsystems (updated after VA-2.2 hardware observations & VA-2.3 verification)                                                                                | —        |
 
 ---
 
@@ -200,6 +211,7 @@ Status legend: `VERIFIED` | `IMPLEMENTED` | `PARTIAL` | `MOCK` | `BLOCKED` | `PL
 ## 15. Recommended Next Implementation Task
 
 **Seamless Voice Assistant Integration (VA-2 Hardware Test → VA-3 Live TFT Conversation):**
+
 1. Build and flash Display firmware (`Firmware/Display`): **Build passed (`esp32dev`, 51.83s)**; upload and verify VA-2 mic ON/OFF button control, single-request turn-based capture, screen navigation persistence, and `PKT_CANCEL` on physical hardware (`COM5`).
 2. Connect structured Display UI updates (`STATE`, `USER`, `AI`) from `scripts/stt_onnx_receiver.py` to `ui_assistant.cpp` (VA-3).
 3. Connect `KokoroTTSProvider` (ONNX) + `LocalAudioOutput` (VA-4) and half-duplex echo guard signaling via `inmp441_set_playback_mute()` (VA-5).
@@ -491,12 +503,3 @@ Status legend: `VERIFIED` | `IMPLEMENTED` | `PARTIAL` | `MOCK` | `BLOCKED` | `PL
 - **H7 `esp32dev` Build:** `SUCCESS` (`21.31s`), `0` errors, `0` warnings, RAM `34.1%` (`111,616 B`), Flash `45.7%` (`1,437,577 B`).
 - **Report:** [VA_3_5_6_H7_PERFORMANCE_OPTIMIZATION_REPORT.md](file:///D:/Cynexis/docs/VA_3_5_6_H7_PERFORMANCE_OPTIMIZATION_REPORT.md).
 - **Status:** Compiled only (`esp32dev` **not uploaded**). Awaiting explicit approval before **H8** physical upload & validation on `COM5`.
-
-
-
-
-
-
-
-
-
