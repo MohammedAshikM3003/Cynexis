@@ -14,7 +14,9 @@
 | **GAL-1H (On-Disk)** | Rebuilt | `esp32dev_gal_1h_sim` | `1,492,336` | `1C2D66817EDBC43BDD558EF8720244DE52AA2CA40AA91626CF12B8BD858E32B9` | `Testing/Diagnostics/GAL-1H/artifacts/firmware.bin` | Rebuilt on disk; not flashed |
 | **GLV-1** | Compiled-Only | `esp32dev_glv_1h_sim` | `1,507,520` | `CE64F2A4B53A008206C43B7439AB6DC1AC17F578FFA381EF2A5B637B95469BB9` | `Testing/Diagnostics/GLV-1/artifacts/esp32dev_glv_1h_sim_firmware.bin` | Compiled at `0f158f8`; not flashed |
 | **APP-INT-1 (Prod)** | Compiled-Only | `esp32dev_tcp_mitigation_heap` | `1,507,312` | `7DD53078078A043629F4D11B538EC3ACBD35B4EB03A4D831D39945D8B3CE9B57` | `Testing/Diagnostics/APP-INT-1/artifacts/esp32dev_tcp_mitigation_heap_firmware.bin` | Compiled at `428eb3b`; not flashed |
-| **APP-INT-1 (Diag)** | Compiled-Only | `esp32dev_apps_validation_sim` | `1,508,832` | `A74BF0D7323BEBFAC4CF655FA375677A86B05734E2ACF0313B03FEE6A63133E8` | `Testing/Diagnostics/APP-INT-1/artifacts/esp32dev_apps_validation_sim_firmware.bin` | Compiled at `428eb3b`; awaiting upload approval |
+| **APP-INT-1 (Diag)** | Compiled-Only | `esp32dev_apps_validation_sim` | `1,508,832` | `A74BF0D7323BEBFAC4CF655FA375677A86B05734E2ACF0313B03FEE6A63133E8` | `Testing/Diagnostics/APP-INT-1/artifacts/esp32dev_apps_validation_sim_firmware.bin` | Compiled at `428eb3b`; superseded by APP-INT-1C |
+| **APP-INT-1C (Prod)** | Compiled-Only | `esp32dev_tcp_mitigation_heap` | `1,507,840` | `2CDB5B58CEDD1412E85C511AD6CF1D0A82F6660379C714E1E3B36F730620D0BA` | `Testing/Diagnostics/APP-INT-1C/artifacts/esp32dev_tcp_mitigation_heap_firmware.bin` | Compiled (`ui_control_glove.cpp` reference redesign); not flashed |
+| **APP-INT-1C (Diag)** | Compiled-Only | `esp32dev_apps_validation_sim` | `1,509,312` | `56FF3F93AD29047C219D9674B3B663323BD09D84AD76A7F47D8E69BD60251F70` | `Testing/Diagnostics/APP-INT-1C/artifacts/esp32dev_apps_validation_sim_firmware.bin` | Compiled (`ui_control_glove.cpp` reference redesign); ready for `COM5` upload |
 
 ## Shared Bootloader & Partition Table (`esp32dev` / `huge_app.csv`)
 - `bootloader.bin` (`0x1000`): `17,536` bytes | SHA256 `3D234A7471F67B013686DABD4DEE7C1FA915C9928463616A94BC9297ACF1ABF8`

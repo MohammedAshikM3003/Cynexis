@@ -45,9 +45,9 @@ Artifacts preserved in [D:\Cynexis\Testing\Diagnostics\APP-INT-1](file:///D:/Cyn
 & "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" "$env:USERPROFILE\.platformio\packages\tool-esptoolpy\esptool.py" --port COM5 read_mac
 ```
 
-### Flash Integrated Diagnostic Firmware (`esp32dev_apps_validation_sim`)
+### Flash Integrated Diagnostic Firmware (`esp32dev_apps_validation_sim`, APP-INT-1C `56FF3F93...`)
 ```powershell
-& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" "$env:USERPROFILE\.platformio\packages\tool-esptoolpy\esptool.py" --chip esp32 --port COM5 --baud 230400 write_flash -z --flash_mode dio --flash_freq 40m --flash_size 4MB 0x10000 "D:\Cynexis\Testing\Diagnostics\APP-INT-1\artifacts\esp32dev_apps_validation_sim_firmware.bin"
+& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" "$env:USERPROFILE\.platformio\packages\tool-esptoolpy\esptool.py" --chip esp32 --port COM5 --baud 230400 write_flash -z --flash_mode dio --flash_freq 40m --flash_size 4MB 0x10000 "D:\Cynexis\Testing\Diagnostics\APP-INT-1C\artifacts\esp32dev_apps_validation_sim_firmware.bin"
 ```
 
 ### Serial Monitor (`115200` baud)
