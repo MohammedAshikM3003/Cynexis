@@ -14,7 +14,7 @@
 | Demo | `SCREEN_DEMO` | `POLICY_LAZY` | Implemented (DEM-1/1H) | Compiled (`esp32dev_apps_validation_sim`) | Pending | `dev/app-int-1-validation` |
 | Control Glove | `SCREEN_CONTROL` | `POLICY_LAZY` | Implemented (GLV-1/1H + APP-INT-1 safety fix) | Compiled (`esp32dev_apps_validation_sim`) | Pending | `dev/app-int-1-validation` |
 | Status Glove | `SCREEN_STATUS` | `POLICY_LAZY` | Implemented (SH-1) | Compiled (`esp32dev_apps_validation_sim`) | Pending | `dev/app-int-1-validation` |
-| Alerts | `SCREEN_ALERTS` | Planned | Pending | — | — | — |
+| Alerts | `SCREEN_ALERTS` | `POLICY_LAZY` | Implemented (ALR-1) | Compiled (`esp32dev_apps_validation_sim`) | Pending | `dev/app-int-1-validation` |
 | Emergency | `SCREEN_EMERGENCY` | Planned | Pending | — | — | — |
 | Settings | `SCREEN_SETTINGS` | Planned | Pending | — | — | — |
 | Logs | `SCREEN_LOGS` | Planned | Pending | — | — | — |

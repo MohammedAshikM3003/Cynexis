@@ -9,6 +9,7 @@
 #include "ui_gallery.h"
 #include "ui_control_glove.h"
 #include "ui_status_glove.h"
+#include "ui_alerts.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 
@@ -26,6 +27,7 @@ static lv_obj_t *screen_demo = NULL;
 static lv_obj_t *screen_gallery = NULL;
 static lv_obj_t *screen_control = NULL;
 static lv_obj_t *screen_status = NULL;
+static lv_obj_t *screen_alerts = NULL;
 
 // Lifecycle manager state
 static ScreenId g_active_screen = SCREEN_BOOT;
@@ -64,6 +66,7 @@ static const ScreenLifecycleEntry k_screen_table[] = {
     { SCREEN_GALLERY,   "GALLERY",   POLICY_LAZY, &screen_gallery,   ui_gallery_create,   ui_gallery_destroy },
     { SCREEN_CONTROL,   "CONTROL",   POLICY_LAZY, &screen_control,   ui_control_glove_create, ui_control_glove_destroy },
     { SCREEN_STATUS,    "STATUS",    POLICY_LAZY, &screen_status,    ui_status_glove_create,  ui_status_glove_destroy },
+    { SCREEN_ALERTS,    "ALERTS",    POLICY_LAZY, &screen_alerts,    ui_alerts_create,        ui_alerts_destroy },
     { SCREEN_ROVER,     "ROVER",     POLICY_LAZY, &screen_rover,     ui_rover_create,     ui_rover_destroy },
     { SCREEN_ARM,       "ARM",       POLICY_LAZY, &screen_arm,       ui_arm_create,       ui_arm_destroy },
 };
