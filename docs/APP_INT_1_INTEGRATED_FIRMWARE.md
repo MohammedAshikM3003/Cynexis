@@ -55,12 +55,12 @@ Artifacts preserved in [D:\Cynexis\Testing\Diagnostics\APP-INT-1](file:///D:/Cyn
 & "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" -m platformio device monitor --port COM5 --baud 115200
 ```
 
-### Rollback to GAL-1H Simulation (`D19A9735...`)
+### Rollback to GAL-1H On-Disk Artifact (`1C2D6681...`, `1,492,336` B; note `18EB49A1...` `1,491,024` B was previously flashed per `GAL-1H/upload.log`)
 ```powershell
-& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" "$env:USERPROFILE\.platformio\packages\tool-esptoolpy\esptool.py" --chip esp32 --port COM5 --baud 230400 write_flash -z --flash_mode dio --flash_freq 40m --flash_size 4MB 0x10000 "D:\Cynexis\Testing\Diagnostics\GLV-1\artifacts\esp32dev_gal_1h_sim_firmware.bin"
+& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" "$env:USERPROFILE\.platformio\packages\tool-esptoolpy\esptool.py" --chip esp32 --port COM5 --baud 230400 write_flash -z --flash_mode dio --flash_freq 40m --flash_size 4MB 0x10000 "D:\Cynexis\Testing\Diagnostics\GAL-1H\artifacts\firmware.bin"
 ```
 
-### Rollback to VA-4A.6 Verified Voice Baseline (`642DD39F...`)
+### Rollback to VA-4A.6 Verified Voice Baseline (`ECFB0C0B...`, `1,451,312` B)
 ```powershell
-& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" "$env:USERPROFILE\.platformio\packages\tool-esptoolpy\esptool.py" --chip esp32 --port COM5 --baud 230400 write_flash -z --flash_mode dio --flash_freq 40m --flash_size 4MB 0x10000 "D:\Cynexis\Testing\Diagnostics\VA-4A.6\rollback\mitigation_heap_firmware.bin"
+& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" "$env:USERPROFILE\.platformio\packages\tool-esptoolpy\esptool.py" --chip esp32 --port COM5 --baud 230400 write_flash -z --flash_mode dio --flash_freq 40m --flash_size 4MB 0x10000 "D:\Cynexis\Testing\Diagnostics\VA-4A.5.6\bins\firmware.bin"
 ```
